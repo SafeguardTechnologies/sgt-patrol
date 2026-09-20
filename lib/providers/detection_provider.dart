@@ -148,9 +148,12 @@ class DetectionProvider extends ChangeNotifier {
   // operator verification gate.
   // -------------------------------------------------------------------------
 
-  // Behavioural intelligence event from detector.py.
-  // These events are intentionally review-first; only the established
-  // loitering path is treated as a confirmed dispatch signal.
+  // Behavioural intelligence event from detector.py. Covers both the
+  // loitering-adjacent 'unusual_activity' flags AND relationship-engine
+  // output (possible_following / possible_pursuit / rapid_separation /
+  // co_movement — see relationship_engine.py). These events are
+  // intentionally review-first; only the established loitering path below
+  // is treated as a confirmed dispatch signal.
   void triggerBehaviour({
     required String id,
     required String behaviour,
@@ -219,6 +222,47 @@ class DetectionProvider extends ChangeNotifier {
       alert.droneDispatched = true;
     }
 
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------------------
+  // Stolen vehicle — aerial plate read matched the hotlist
+  // -------------------------------------------------------------------------
+  //
+  // Fires from detector.py once plate_recognition.py's TrackPlateAggregator
+  // has CONFIRMED a plate for a tracked vehicle (several independent
+  // frame-reads agreeing, not a single-frame guess) AND that plate matched
+  // the stolen-vehicle hotlist. Always critical, always requires operator
+  // visual verification before any physical response — see
+  // ScenarioTrigger.stolenVehicleMatch in alert_engine.dart.
+
+  void triggerStolenVehicleMatch({
+    required String id,
+    required String plateText,
+    required String hotlistMatch,
+    required int confidence,
+    double? lat,
+    double? lng,
+  }) {
+    final result = _engine.evaluate(
+      detectionClass: DetectionClass.vehicle,
+      latitude: lat,
+      longitude: lng,
+      scenario: ScenarioTrigger.stolenVehicleMatch,
+    );
+
+    final alert = DetectionAlert(
+      id: id,
+      label: 'PLATE MATCH: $plateText',
+      className: 'stolen_vehicle_match',
+      confidence: confidence,
+      timestamp: DateTime.now(),
+      engineResult: result,
+      latitude: lat,
+      longitude: lng,
+    );
+    alerts.insert(0, alert);
+    if (alerts.length > 100) alerts.removeLast();
     notifyListeners();
   }
 
@@ -342,7 +386,8 @@ class DetectionProvider extends ChangeNotifier {
   }) {
     final className = det['class'] as String;
 
-    // Behavioural intelligence events are handled separately from ordinary
+    // Behavioural intelligence events (loitering-adjacent flags AND
+    // relationship-engine output) are handled separately from ordinary
     // object detections so they don't fall through the normal class rules.
     if (className == 'behaviour') {
       triggerBehaviour(
@@ -364,6 +409,21 @@ class DetectionProvider extends ChangeNotifier {
         lat: lat,
         lng: lng,
         trackId: det['track_id'] as int?,
+      );
+      return;
+    }
+
+    // Aerial plate OCR matched the stolen-vehicle hotlist — see
+    // plate_recognition.py. Always critical, always operator-verified
+    // before any physical response.
+    if (className == 'stolen_vehicle_match') {
+      triggerStolenVehicleMatch(
+        id: det['id'] as String? ?? 'plate_${DateTime.now().millisecondsSinceEpoch}',
+        plateText: det['plate_text'] as String? ?? '???',
+        hotlistMatch: det['hotlist_match'] as String? ?? '',
+        confidence: det['confidence'] as int? ?? 0,
+        lat: lat,
+        lng: lng,
       );
       return;
     }

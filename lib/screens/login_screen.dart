@@ -1,14 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-
 import '../theme/theme.dart';
 
-/// Lightweight local authentication for the current prototype.
-///
-/// IMPORTANT:
-/// This is intentionally NOT production authentication.
-/// Before deployment, replace this credential map with a real backend
-/// authentication service and never ship plaintext passwords in the app.
 class OperatorSession extends ChangeNotifier {
   bool _authenticated = false;
   String? _operatorName;
@@ -36,10 +30,6 @@ class OperatorSession extends ChangeNotifier {
   }
 }
 
-/// Prototype credentials.
-///
-/// Change these before sharing the app with anyone.
-/// Production authentication should move to a secure backend.
 const Map<String, Map<String, String>> prototypeOperators = {
   'operator01': {
     'password': 'SGT2026',
@@ -53,20 +43,14 @@ const Map<String, Map<String, String>> prototypeOperators = {
 
 class AuthGate extends StatelessWidget {
   final Widget child;
-
-  const AuthGate({
-    super.key,
-    required this.child,
-  });
+  const AuthGate({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
     final session = context.watch<OperatorSession>();
-
     if (!session.isAuthenticated) {
       return const LoginScreen();
     }
-
     return child;
   }
 }
@@ -82,6 +66,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _operatorController = TextEditingController();
   final _passwordController = TextEditingController();
 
+  final _operatorFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+
   bool _obscurePassword = true;
   bool _isSigningIn = false;
   String? _errorMessage;
@@ -90,11 +77,14 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _operatorController.dispose();
     _passwordController.dispose();
+    _operatorFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
   Future<void> _signIn() async {
-    FocusScope.of(context).unfocus();
+    _operatorFocus.unfocus();
+    _passwordFocus.unfocus();
 
     final operatorId = _operatorController.text.trim().toLowerCase();
     final password = _passwordController.text;
@@ -111,18 +101,14 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
 
-    // Small delay keeps the interaction feeling intentional without
-    // pretending that a remote server is being contacted.
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
     final account = prototypeOperators[operatorId];
-
     if (account == null || account['password'] != password) {
       setState(() {
         _isSigningIn = false;
-        _errorMessage = 'Invalid operator ID or password.';
+        _errorMessage = 'Invalid operator credentials.';
       });
       return;
     }
@@ -140,165 +126,108 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24,
-              vertical: 40,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 430),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Replace assets/logo.png with the exact logo asset used
-                  // by SafeGuard once it is added to the Flutter project.
-                  Image.asset(
-                    'assets/logo.png',
-                    height: 58,
-                    width: 240,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) {
-                      return const Column(
-                        children: [
-                          Text(
-                            'SAFEGUARD',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 3.0,
-                              color: Colors.white,
-                            ),
-                          ),
-                          SizedBox(height: 3),
-                          Text(
-                            'TECHNOLOGIES',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 2.5,
-                              color: SGTColors.textMuted,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 34),
-
                   const Text(
                     'ARGUS',
                     style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                      color: Colors.white,
+                      fontFamily: 'Google Sans',
+                      fontSize: 28,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 2.0,
+                      color: SGTColors.textPrimary,
                     ),
                   ),
-
-                  const SizedBox(height: 7),
-
+                  const SizedBox(height: 6),
                   const Text(
                     'OPERATOR CONTROL SYSTEM',
                     style: TextStyle(
+                      fontFamily: 'Google Sans',
                       fontSize: 9,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w400,
                       letterSpacing: 1.8,
-                      color: SGTColors.blueMuted,
+                      color: SGTColors.textMuted,
                     ),
                   ),
-
-                  const SizedBox(height: 30),
+                  const SizedBox(height: 32),
 
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(26),
+                    padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
                       color: SGTColors.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: SGTColors.border,
-                        width: 0.6,
-                      ),
+                      border: Border.all(color: SGTColors.border, width: 1),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'OPERATOR SIGN IN',
+                          'AUTHENTICATION',
                           style: TextStyle(
+                            fontFamily: 'Google Sans',
                             fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 1.4,
-                            color: Colors.white,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 1.2,
+                            color: SGTColors.textPrimary,
                           ),
                         ),
-
-                        const SizedBox(height: 7),
-
+                        const SizedBox(height: 6),
                         const Text(
-                          'Authenticate to access ARGUS operations.',
+                          'Enter operator credentials to access ARGUS assets.',
                           style: TextStyle(
+                            fontFamily: 'Google Sans',
                             fontSize: 11,
                             color: SGTColors.textSecondary,
                           ),
                         ),
+                        const SizedBox(height: 20),
 
-                        const SizedBox(height: 24),
-
-                        _LoginField(
+                        _DesktopSafeField(
                           controller: _operatorController,
-                          label: 'OPERATOR ID',
-                          hint: 'Enter operator ID',
-                          textInputAction: TextInputAction.next,
+                          focusNode: _operatorFocus,
+                          label: 'USERNAME',
+                          hint: 'Enter operator identifier',
                           enabled: !_isSigningIn,
+                          onSubmitted: () => _passwordFocus.requestFocus(),
                         ),
+                        const SizedBox(height: 14),
 
-                        const SizedBox(height: 16),
-
-                        _LoginField(
+                        _DesktopSafeField(
                           controller: _passwordController,
+                          focusNode: _passwordFocus,
                           label: 'PASSWORD',
                           hint: 'Enter password',
                           obscureText: _obscurePassword,
                           enabled: !_isSigningIn,
-                          textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _signIn(),
+                          onSubmitted: _signIn,
                           suffix: IconButton(
                             onPressed: _isSigningIn
                                 ? null
-                                : () {
-                                    setState(() {
-                                      _obscurePassword = !_obscurePassword;
-                                    });
-                                  },
+                                : () => setState(() => _obscurePassword = !_obscurePassword),
                             icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              size: 18,
+                              _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                              size: 16,
                               color: SGTColors.textMuted,
                             ),
                           ),
                         ),
 
                         if (_errorMessage != null) ...[
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 12),
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.error_outline,
-                                size: 15,
-                                color: SGTColors.danger,
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: Text(
-                                  _errorMessage!,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: SGTColors.danger,
-                                  ),
+                              const Icon(Icons.error_outline, size: 14, color: SGTColors.danger),
+                              const SizedBox(width: 6),
+                              Text(
+                                _errorMessage!,
+                                style: const TextStyle(
+                                  fontFamily: 'Google Sans',
+                                  fontSize: 10,
+                                  color: SGTColors.danger,
                                 ),
                               ),
                             ],
@@ -307,112 +236,36 @@ class _LoginScreenState extends State<LoginScreen> {
 
                         const SizedBox(height: 22),
 
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: _isSigningIn ? null : _signIn,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: SGTColors.blue,
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor: SGTColors.navyLight,
-                              disabledForegroundColor: SGTColors.textMuted,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 13,
-                              ),
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(5),
-                              ),
+                        GestureDetector(
+                          onTap: _isSigningIn ? null : _signIn,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: BoxDecoration(
+                              color: SGTColors.surfaceRaised,
+                              border: Border.all(color: SGTColors.textPrimary, width: 1),
                             ),
-                            child: _isSigningIn
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1.8,
-                                      color: Colors.white,
+                            child: Center(
+                              child: _isSigningIn
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 1.5, color: SGTColors.textPrimary),
+                                    )
+                                  : const Text(
+                                      'SIGN IN',
+                                      style: TextStyle(
+                                        fontFamily: 'Google Sans',
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w500,
+                                        letterSpacing: 1.2,
+                                        color: SGTColors.textPrimary,
+                                      ),
                                     ),
-                                  )
-                                : const Text(
-                                    'SIGN IN',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 1.2,
-                                    ),
-                                  ),
+                            ),
                           ),
                         ),
-
-                        const SizedBox(height: 22),
-
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Divider(
-                                color: SGTColors.border,
-                                height: 1,
-                              ),
-                            ),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              child: Text(
-                                'SYSTEM STATUS',
-                                style: TextStyle(
-                                  fontSize: 7,
-                                  letterSpacing: 1.1,
-                                  color: SGTColors.textMuted,
-                                ),
-                              ),
-                            ),
-                            const Expanded(
-                              child: Divider(
-                                color: SGTColors.border,
-                                height: 1,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SizedBox(
-                              width: 6,
-                              height: 6,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: SGTColors.online,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 7),
-                            Text(
-                              'OPERATIONAL',
-                              style: TextStyle(
-                                fontSize: 8,
-                                letterSpacing: 1.0,
-                                color: SGTColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  const Text(
-                    'ARGUS-01  •  SGT-ARGUS001',
-                    style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 1.0,
-                      color: SGTColors.textMuted,
                     ),
                   ),
                 ],
@@ -425,85 +278,194 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _LoginField extends StatelessWidget {
+/// Fully self-contained desktop text field that avoids the Windows OS IME
+/// buffer by keeping text strictly in Dart memory and handling physical keystrokes directly.
+class _DesktopSafeField extends StatefulWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
   final String label;
   final String hint;
   final bool obscureText;
   final bool enabled;
-  final TextInputAction textInputAction;
-  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onSubmitted;
   final Widget? suffix;
 
-  const _LoginField({
+  const _DesktopSafeField({
     required this.controller,
+    required this.focusNode,
     required this.label,
     required this.hint,
     this.obscureText = false,
     this.enabled = true,
-    this.textInputAction = TextInputAction.next,
     this.onSubmitted,
     this.suffix,
   });
 
   @override
+  State<_DesktopSafeField> createState() => _DesktopSafeFieldState();
+}
+
+class _DesktopSafeFieldState extends State<_DesktopSafeField> with SingleTickerProviderStateMixin {
+  late AnimationController _cursorBlink;
+
+  @override
+  void initState() {
+    super.initState();
+    _cursorBlink = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    )..repeat(reverse: true);
+
+    widget.focusNode.addListener(_onFocusChange);
+    widget.controller.addListener(_onTextChange);
+  }
+
+  void _onFocusChange() {
+    if (mounted) setState(() {});
+  }
+
+  void _onTextChange() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _cursorBlink.dispose();
+    widget.focusNode.removeListener(_onFocusChange);
+    widget.controller.removeListener(_onTextChange);
+    super.dispose();
+  }
+
+  void _handleKey(KeyEvent event) {
+    if (!widget.enabled) return;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return;
+
+    final key = event.logicalKey;
+    final currentText = widget.controller.text;
+
+    if (key == LogicalKeyboardKey.backspace) {
+      if (currentText.isNotEmpty) {
+        widget.controller.text = currentText.substring(0, currentText.length - 1);
+      }
+      return;
+    }
+
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      widget.onSubmitted?.call();
+      return;
+    }
+
+    if (key == LogicalKeyboardKey.tab) {
+      widget.onSubmitted?.call();
+      return;
+    }
+
+    // Capture printable characters
+    final char = event.character;
+    if (char != null && char.isNotEmpty && char.codeUnitAt(0) >= 32) {
+      widget.controller.text = currentText + char;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final hasFocus = widget.focusNode.hasFocus;
+    final text = widget.controller.text;
+    final displayText = widget.obscureText ? '•' * text.length : text;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
+          widget.label,
           style: const TextStyle(
+            fontFamily: 'Google Sans',
             fontSize: 8,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 1.1,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 1.0,
             color: SGTColors.textMuted,
           ),
         ),
-        const SizedBox(height: 7),
-        TextField(
-          controller: controller,
-          obscureText: obscureText,
-          enabled: enabled,
-          textInputAction: textInputAction,
-          onSubmitted: onSubmitted,
-          style: const TextStyle(
-            fontSize: 12,
-            color: Colors.white,
-          ),
-          cursorColor: SGTColors.blueMuted,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(
-              fontSize: 11,
-              color: SGTColors.textMuted,
-            ),
-            suffixIcon: suffix,
-            filled: true,
-            fillColor: SGTColors.navyDeep,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 13,
-              vertical: 13,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: const BorderSide(
-                color: SGTColors.border,
-                width: 0.6,
+        const SizedBox(height: 6),
+        KeyboardListener(
+          focusNode: widget.focusNode,
+          autofocus: false,
+          onKeyEvent: _handleKey,
+          child: GestureDetector(
+            onTap: () {
+              if (widget.enabled) {
+                widget.focusNode.requestFocus();
+              }
+            },
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: SGTColors.navyDeep,
+                border: Border.all(
+                  color: hasFocus ? SGTColors.textPrimary : SGTColors.border,
+                  width: 1,
+                ),
               ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: const BorderSide(
-                color: SGTColors.blueMuted,
-                width: 0.8,
-              ),
-            ),
-            disabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(5),
-              borderSide: const BorderSide(
-                color: SGTColors.border,
-                width: 0.6,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: displayText.isEmpty
+                        ? Row(
+                            children: [
+                              if (hasFocus)
+                                AnimatedBuilder(
+                                  animation: _cursorBlink,
+                                  builder: (context, child) => Opacity(
+                                    opacity: _cursorBlink.value,
+                                    child: Container(
+                                      width: 1.5,
+                                      height: 14,
+                                      color: SGTColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              Text(
+                                widget.hint,
+                                style: const TextStyle(
+                                  fontFamily: 'Google Sans',
+                                  fontSize: 11,
+                                  color: SGTColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  displayText,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: 'Google Sans',
+                                    fontSize: 12,
+                                    color: SGTColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (hasFocus)
+                                AnimatedBuilder(
+                                  animation: _cursorBlink,
+                                  builder: (context, child) => Opacity(
+                                    opacity: _cursorBlink.value,
+                                    child: Container(
+                                      width: 1.5,
+                                      height: 14,
+                                      margin: const EdgeInsets.only(left: 2),
+                                      color: SGTColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                  if (widget.suffix != null) widget.suffix!,
+                ],
               ),
             ),
           ),

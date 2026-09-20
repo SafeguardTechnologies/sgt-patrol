@@ -276,6 +276,27 @@ class MissionProvider extends ChangeNotifier {
   // Stop mission
   // -------------------------------------------------------------------------
 
+  /// Stands the local mission down because gcs_web.py is taking over the
+  /// vehicle for a remote panic dispatch.
+  ///
+  /// Deliberately sends NO vehicle command, unlike stopMission(): the
+  /// dispatch is about to arm and fly the aircraft, and the RTL that
+  /// stopMission() issues would be racing it over a separate MAVLink
+  /// path. This only clears local state so the two systems aren't both
+  /// tracking the airframe as theirs.
+  void abandonForRemoteDispatch() {
+    _progressTimer?.cancel();
+    _holdTimer?.cancel();
+    _uploadPollTimer?.cancel();
+    isPanicHold = false;
+    _stateBeforeHold = null;
+    state = MissionState.idle;
+    currentWaypoint = 0;
+    statusMessage = 'Stood down — remote panic dispatch active';
+    notifyListeners();
+    print('[SGT] Local mission abandoned for remote dispatch');
+  }
+
   void stopMission({required bool useMock, GcsClientProvider? gcs, DroneProvider? drone}) {
     if (!canStop) return;
 

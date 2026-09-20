@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -9,7 +10,6 @@ import '../providers/route_provider.dart';
 import '../providers/gcs_client_provider.dart';
 import '../models/patrol_route.dart';
 
-
 class MissionScreen extends StatefulWidget {
   const MissionScreen({super.key});
 
@@ -20,7 +20,6 @@ class MissionScreen extends StatefulWidget {
 class _MissionScreenState extends State<MissionScreen> {
   final MapController _mapController = MapController();
 
-  // Custom waypoints drawn by operator — empty means use default route
   final List<PatrolWaypoint> _customWaypoints = [];
   bool _drawingMode = false;
   double _waypointAltitude = 20.0;
@@ -67,10 +66,6 @@ class _MissionScreenState extends State<MissionScreen> {
         : PatrolRoute.relativeToPosition(drone.latitude, drone.longitude);
   }
 
-  // ---------------------------------------------------------------------
-  // Save / load saved routes
-  // ---------------------------------------------------------------------
-
   Future<void> _saveCurrentRoute() async {
     if (_customWaypoints.isEmpty) return;
     final nameController = TextEditingController();
@@ -79,21 +74,43 @@ class _MissionScreenState extends State<MissionScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: SGTColors.surface,
-        title: const Text('Save patrol route'),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.zero,
+          side: BorderSide(color: SGTColors.border, width: 1),
+        ),
+        title: const Text(
+          'SAVE PATROL ROUTE',
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            color: SGTColors.textPrimary,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 1.2,
+          ),
+        ),
         content: TextField(
           controller: nameController,
           autofocus: true,
-          style: const TextStyle(color: SGTColors.textPrimary),
-          decoration: const InputDecoration(hintText: 'e.g. North fence line'),
+          style: const TextStyle(fontFamily: 'Google Sans', color: SGTColors.textPrimary, fontSize: 12),
+          decoration: const InputDecoration(
+            hintText: 'e.g. North perimeter grid',
+            hintStyle: TextStyle(fontFamily: 'Google Sans', color: SGTColors.textMuted, fontSize: 11),
+            enabledBorder: UnderlineInputBorder(
+              borderSide: BorderSide(color: SGTColors.border),
+            ),
+            focusedBorder: UnderlineInputBorder(
+              borderSide: BorderSide(color: SGTColors.textPrimary),
+            ),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: const Text('CANCEL', style: TextStyle(fontFamily: 'Google Sans', color: SGTColors.textMuted, fontSize: 10)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, nameController.text.trim()),
-            child: const Text('Save'),
+            child: const Text('SAVE', style: TextStyle(fontFamily: 'Google Sans', color: SGTColors.textPrimary, fontSize: 10, fontWeight: FontWeight.w500)),
           ),
         ],
       ),
@@ -117,6 +134,10 @@ class _MissionScreenState extends State<MissionScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: SGTColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.zero,
+        side: BorderSide(color: SGTColors.border, width: 1),
+      ),
       builder: (ctx) {
         return Consumer<RouteProvider>(
           builder: (ctx, provider, _) {
@@ -125,8 +146,8 @@ class _MissionScreenState extends State<MissionScreen> {
               return const Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'No saved routes yet.',
-                  style: TextStyle(color: SGTColors.textSecondary),
+                  'No saved routes found.',
+                  style: TextStyle(fontFamily: 'Google Sans', color: SGTColors.textMuted, fontSize: 11),
                 ),
               );
             }
@@ -135,15 +156,25 @@ class _MissionScreenState extends State<MissionScreen> {
               children: routes.map((r) {
                 return ListTile(
                   title: Text(
-                    r.name,
-                    style: const TextStyle(color: SGTColors.textPrimary),
+                    r.name.toUpperCase(),
+                    style: const TextStyle(
+                      fontFamily: 'Google Sans',
+                      color: SGTColors.textPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                   subtitle: Text(
-                    '${r.waypoints.length} waypoints',
-                    style: const TextStyle(color: SGTColors.textMuted),
+                    '${r.waypoints.length} WAYPOINTS ASSIGNED',
+                    style: const TextStyle(
+                      fontFamily: 'Google Sans',
+                      color: SGTColors.textMuted,
+                      fontSize: 9,
+                    ),
                   ),
                   trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: SGTColors.danger),
+                    icon: const Icon(Icons.delete_outline, color: SGTColors.danger, size: 18),
                     onPressed: () => routeProvider.deleteRoute(r.id),
                   ),
                   onTap: () {
@@ -171,8 +202,6 @@ class _MissionScreenState extends State<MissionScreen> {
 
     final centerLat = gcs.latitude ?? -33.919;
     final centerLng = gcs.longitude ?? 18.423;
-
-    
     final route = _activeRoute;
 
     return Scaffold(
@@ -184,48 +213,44 @@ class _MissionScreenState extends State<MissionScreen> {
             const Text(
               'MISSION PLANNER',
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 1.4,
+                fontFamily: 'Google Sans',
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 1.5,
               ),
             ),
             const SizedBox(width: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: gcs.isConnected
-                    ? SGTColors.online.withOpacity(0.10)
-                    : SGTColors.surfaceRaised,
-                borderRadius: BorderRadius.circular(4),
+                color: SGTColors.surfaceRaised,
+                
                 border: Border.all(
-                  color: gcs.isConnected
-                      ? SGTColors.online.withOpacity(0.35)
-                      : SGTColors.border,
-                  width: 0.5,
+                  color: SGTColors.textPrimary,
+                 
+                  width: 1,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 6,
-                    height: 6,
+                    width: 5,
+                    height: 5,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: gcs.isConnected
-                          ? SGTColors.online
-                          : SGTColors.textMuted,
+                      color: gcs.isConnected ? SGTColors.textPrimary : SGTColors.danger,
                     ),
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    gcs.isConnected ? 'DRONE CONNECTED' : 'NO CONNECTION',
+                    gcs.isConnected ? 'ONLINE' : 'DISCONNECTED',
                     style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 1.0,
-                      color: gcs.isConnected
-                          ? SGTColors.online
-                          : SGTColors.textMuted,
+                      fontFamily: 'Google Sans',
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w500,
+                      color: gcs.isConnected ? SGTColors.textPrimary : SGTColors.danger,
                     ),
                   ),
                 ],
@@ -235,9 +260,7 @@ class _MissionScreenState extends State<MissionScreen> {
         ),
         actions: [
           _MissionToolbarButton(
-            icon: _drawingMode
-                ? Icons.edit_location
-                : Icons.edit_location_outlined,
+            icon: _drawingMode ? Icons.edit_location : Icons.edit_location_outlined,
             label: _drawingMode ? 'DRAWING' : 'DRAW ROUTE',
             active: _drawingMode,
             onTap: () => setState(() => _drawingMode = !_drawingMode),
@@ -257,11 +280,11 @@ class _MissionScreenState extends State<MissionScreen> {
             icon: Icons.my_location_outlined,
             label: 'TEST HOLD',
             onTap: () {
-              final drone = context.read<DroneProvider>();
+              final d = context.read<DroneProvider>();
               if (gcs.latitude == null) return;
-              drone.reposition(
+              d.reposition(
                 lat: gcs.latitude! + 0.0005,
-                lng: drone.longitude,
+                lng: d.longitude,
                 alt: 20,
               );
             },
@@ -281,73 +304,67 @@ class _MissionScreenState extends State<MissionScreen> {
           if (_drawingMode)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration: BoxDecoration(
-                color: SGTColors.blue.withOpacity(0.08),
-                border: const Border(
-                  bottom: BorderSide(
-                    color: SGTColors.border,
-                    width: 0.5,
-                  ),
-                ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: const BoxDecoration(
+                color: SGTColors.surfaceRaised,
+                border: Border(bottom: BorderSide(color: SGTColors.border, width: 1)),
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.touch_app_outlined,
-                    size: 15,
-                    color: SGTColors.blueMuted,
-                  ),
+                  const Icon(Icons.touch_app_outlined, size: 14, color: SGTColors.textPrimary),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
-                      'Drawing mode active — tap the map to add waypoints. Tap a waypoint to remove it.',
+                      'DRAW MODE ACTIVE: TAP MAP TO ADD WAYPOINTS, TAP MARKER TO REMOVE',
                       style: TextStyle(
-                        fontSize: 10,
+                        fontFamily: 'Google Sans',
+                        fontSize: 9,
                         color: SGTColors.textSecondary,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
                   const Text(
-                    'ALTITUDE',
+                    'TARGET ALT:',
                     style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 1.1,
+                      fontFamily: 'Google Sans',
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w500,
                       color: SGTColors.textMuted,
                     ),
                   ),
                   const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () => setState(
-                      () => _waypointAltitude =
-                          (_waypointAltitude - 5).clamp(5, 120),
+                      () => _waypointAltitude = (_waypointAltitude - 5).clamp(5, 120),
                     ),
-                    child: const Icon(
-                      Icons.remove_circle_outline,
-                      size: 17,
-                      color: SGTColors.blueMuted,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(border: Border.all(color: SGTColors.border)),
+                      child: const Text('-', style: TextStyle(color: SGTColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w500)),
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Text(
-                      '${_waypointAltitude.toInt()} m',
+                      '${_waypointAltitude.toInt()}M',
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontFamily: 'Google Sans',
+                        fontSize: 11,
                         color: SGTColors.textPrimary,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
                   GestureDetector(
                     onTap: () => setState(
-                      () => _waypointAltitude =
-                          (_waypointAltitude + 5).clamp(5, 120),
+                      () => _waypointAltitude = (_waypointAltitude + 5).clamp(5, 120),
                     ),
-                    child: const Icon(
-                      Icons.add_circle_outline,
-                      size: 17,
-                      color: SGTColors.blueMuted,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(border: Border.all(color: SGTColors.border)),
+                      child: const Text('+', style: TextStyle(color: SGTColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w500)),
                     ),
                   ),
                 ],
@@ -366,11 +383,9 @@ class _MissionScreenState extends State<MissionScreen> {
                   ),
                   children: [
                     TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.sgt.patrol',
                     ),
-
                     if (route.waypoints.length >= 3)
                       PolygonLayer(
                         polygons: [
@@ -378,33 +393,29 @@ class _MissionScreenState extends State<MissionScreen> {
                             points: route.waypoints
                                 .map((w) => LatLng(w.latitude, w.longitude))
                                 .toList(),
-                            color: const Color(0x16006EFF),
-                            borderColor: SGTColors.blue,
-                            borderStrokeWidth: 2,
+                            color: Colors.white.withOpacity(0.04),
+                            borderColor: SGTColors.textPrimary,
+                            borderStrokeWidth: 1.5,
                           ),
                         ],
                       ),
-
                     if (route.waypoints.length >= 2)
                       PolylineLayer(
                         polylines: [
                           Polyline(
                             points: <LatLng>[
-                              ...route.waypoints.map(
-                                (w) => LatLng(w.latitude, w.longitude),
-                              ),
+                              ...route.waypoints.map((w) => LatLng(w.latitude, w.longitude)),
                               if (route.waypoints.length >= 3)
                                 LatLng(
                                   route.waypoints.first.latitude,
                                   route.waypoints.first.longitude,
                                 ),
                             ],
-                            color: SGTColors.blue,
-                            strokeWidth: 2.5,
+                            color: SGTColors.textPrimary,
+                            strokeWidth: 1.5,
                           ),
                         ],
                       ),
-
                     MarkerLayer(
                       markers: [
                         ...route.waypoints.asMap().entries.map((e) {
@@ -414,44 +425,27 @@ class _MissionScreenState extends State<MissionScreen> {
                           final isCustom = _customWaypoints.isNotEmpty;
 
                           return Marker(
-                            point: LatLng(
-                              e.value.latitude,
-                              e.value.longitude,
-                            ),
-                            width: 30,
-                            height: 30,
+                            point: LatLng(e.value.latitude, e.value.longitude),
+                            width: 24,
+                            height: 24,
                             child: GestureDetector(
-                              onTap: isCustom
-                                  ? () => _removeWaypoint(e.key)
-                                  : null,
+                              onTap: isCustom ? () => _removeWaypoint(e.key) : null,
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color: isCurrent
-                                      ? SGTColors.blue
-                                      : isCustom
-                                          ? SGTColors.blue.withOpacity(0.85)
-                                          : SGTColors.navyDeep.withOpacity(0.82),
-                                  shape: BoxShape.circle,
+                                  color: isCurrent ? SGTColors.textPrimary : SGTColors.surface,
                                   border: Border.all(
-                                    color: isCurrent
-                                        ? Colors.white
-                                        : SGTColors.blue,
-                                    width: isCurrent ? 1.5 : 1,
+                                    color: isCurrent ? SGTColors.danger : SGTColors.borderLight,
+                                    width: 1,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.25),
-                                      blurRadius: 4,
-                                    ),
-                                  ],
                                 ),
                                 child: Center(
                                   child: Text(
                                     '${e.key + 1}',
-                                    style: const TextStyle(
-                                      fontSize: 9,
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
+                                    style: TextStyle(
+                                      fontFamily: 'Google Sans',
+                                      fontSize: 10,
+                                      color: isCurrent ? SGTColors.navyDeep : SGTColors.textPrimary,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ),
@@ -459,45 +453,26 @@ class _MissionScreenState extends State<MissionScreen> {
                             ),
                           );
                         }),
-
-                        if (gcs.latitude != null &&
-                            gcs.longitude != null)
+                        if (gcs.latitude != null && gcs.longitude != null)
                           Marker(
-                            point: LatLng(
-                              gcs.latitude!,
-                              gcs.longitude!,
-                            ),
-                            width: 36,
-                            height: 36,
+                            point: LatLng(gcs.latitude!, gcs.longitude!),
+                            width: 30,
+                            height: 30,
                             child: Container(
                               decoration: BoxDecoration(
-                                color: SGTColors.online.withOpacity(0.12),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: SGTColors.online,
-                                  width: 1,
-                                ),
+                                color: SGTColors.navyDeep.withOpacity(0.8),
+                                border: Border.all(color: SGTColors.textPrimary, width: 1),
                               ),
                               child: const Icon(
                                 Icons.flight,
-                                color: SGTColors.online,
-                                size: 21,
+                                color: SGTColors.textPrimary,
+                                size: 16,
                               ),
                             ),
                           ),
                       ],
                     ),
                   ],
-                ),
-
-                Positioned(
-                  top: 16,
-                  left: 16,
-                  child: _WaypointList(
-                    route: route,
-                    isCustom: _customWaypoints.isNotEmpty,
-                    onRemove: _removeWaypoint,
-                  ),
                 ),
 
                 Positioned(
@@ -514,17 +489,10 @@ class _MissionScreenState extends State<MissionScreen> {
                     bottom: 16,
                     right: 16,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 8,
-                      ),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: SGTColors.navyDeep.withOpacity(0.92),
-                        borderRadius: BorderRadius.circular(5),
-                        border: Border.all(
-                          color: SGTColors.border,
-                          width: 0.5,
-                        ),
+                        color: SGTColors.surface.withOpacity(0.95),
+                        border: Border.all(color: SGTColors.border, width: 1),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
@@ -532,35 +500,30 @@ class _MissionScreenState extends State<MissionScreen> {
                           const Text(
                             'LIVE POSITION',
                             style: TextStyle(
-                              fontSize: 7,
-                              letterSpacing: 1.2,
+                              fontFamily: 'Google Sans',
+                              fontSize: 8,
+                              letterSpacing: 1.0,
                               color: SGTColors.textMuted,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${gcs.latitude?.toStringAsFixed(5) ?? "—"}, '
-                            '${gcs.longitude?.toStringAsFixed(5) ?? "—"}',
-
-                            
+                            '${gcs.latitude?.toStringAsFixed(5) ?? "NONE"}, ${gcs.longitude?.toStringAsFixed(5) ?? "NONE"}',
                             style: const TextStyle(
+                              fontFamily: 'Google Sans',
                               fontSize: 10,
-                              color: SGTColors.textSecondary,
-                              fontFeatures: [
-                                FontFeature.tabularFigures(),
-                              ],
+                              color: SGTColors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'ALT ${gcs.relAltitude?.toStringAsFixed(1) ?? "0.0"} m',
+                            'ALT ${gcs.relAltitude?.toStringAsFixed(1) ?? "0.0"} M',
                             style: const TextStyle(
+                              fontFamily: 'Google Sans',
                               fontSize: 9,
-                              color: SGTColors.blueMuted,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: [
-                                FontFeature.tabularFigures(),
-                              ],
+                              color: SGTColors.textSecondary,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
@@ -597,45 +560,38 @@ class _MissionToolbarButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final foreground = danger
         ? SGTColors.danger
-        : active
-            ? Colors.white
-            : SGTColors.textSecondary;
+        : (active ? SGTColors.textPrimary : SGTColors.textSecondary);
 
     final background = danger
         ? SGTColors.dangerBg
-        : active
-            ? SGTColors.blue
-            : SGTColors.surfaceRaised;
+        : (active ? SGTColors.surfaceRaised : SGTColors.surface);
 
     final border = danger
-        ? SGTColors.danger.withOpacity(0.55)
-        : active
-            ? SGTColors.blueLight
-            : SGTColors.border;
+        ? SGTColors.danger
+        : (active ? SGTColors.textPrimary : SGTColors.border);
 
     return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: InkWell(
+      padding: const EdgeInsets.only(left: 6),
+      child: GestureDetector(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(5),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: background,
-            borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: border, width: 0.5),
+            border: Border.all(color: border, width: 1),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: foreground),
+              Icon(icon, size: 13, color: foreground),
               const SizedBox(width: 5),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 8,
-                  letterSpacing: 1.0,
-                  fontWeight: FontWeight.w600,
+                  fontFamily: 'Google Sans',
+                  fontSize: 9,
+                  letterSpacing: 0.8,
+                  fontWeight: FontWeight.w500,
                   color: foreground,
                 ),
               ),
@@ -659,233 +615,81 @@ class _MapStatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final executing = mission.state == MissionState.executing;
+    final isAlert = mission.state == MissionState.error || mission.state == MissionState.holding;
 
     return Container(
-      width: 190,
-      padding: const EdgeInsets.all(11),
+      width: 200,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: SGTColors.navyDeep.withOpacity(0.92),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: SGTColors.border,
-          width: 0.5,
-        ),
+        color: SGTColors.surface.withOpacity(0.95),
+        border: Border.all(color: isAlert ? SGTColors.danger : SGTColors.border, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  'PATROL ROUTE',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: SGTColors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+              const Text(
+                'PATROL STATUS',
+                style: TextStyle(
+                  fontFamily: 'Google Sans',
+                  fontSize: 9,
+                  color: SGTColors.textMuted,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 1.0,
                 ),
               ),
               Container(
                 width: 6,
                 height: 6,
                 decoration: BoxDecoration(
-                  color: executing
-                      ? SGTColors.online
-                      : SGTColors.textMuted,
+                  color: isAlert ? SGTColors.danger : (executing ? SGTColors.textPrimary : SGTColors.textMuted),
                   shape: BoxShape.circle,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 8),
           Row(
             children: [
               const Text(
-                'MISSION',
-                style: TextStyle(
-                  fontSize: 7,
-                  letterSpacing: 1.0,
-                  color: SGTColors.textMuted,
-                ),
+                'STATE',
+                style: TextStyle(fontFamily: 'Google Sans', fontSize: 8, letterSpacing: 0.8, color: SGTColors.textMuted),
               ),
               const Spacer(),
               Text(
                 executing ? 'EXECUTING' : mission.state.name.toUpperCase(),
                 style: TextStyle(
-                  fontSize: 8,
-                  letterSpacing: 0.8,
-                  color: executing
-                      ? SGTColors.online
-                      : SGTColors.textSecondary,
-                  fontWeight: FontWeight.w600,
+                  fontFamily: 'Google Sans',
+                  fontSize: 9,
+                  fontWeight: FontWeight.w500,
+                  color: isAlert ? SGTColors.danger : SGTColors.textPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Row(
             children: [
               const Text(
                 'WAYPOINT',
-                style: TextStyle(
-                  fontSize: 7,
-                  letterSpacing: 1.0,
-                  color: SGTColors.textMuted,
-                ),
+                style: TextStyle(fontFamily: 'Google Sans', fontSize: 8, letterSpacing: 0.8, color: SGTColors.textMuted),
               ),
               const Spacer(),
               Text(
                 mission.totalWaypoints > 0
                     ? '${mission.currentWaypoint} / ${mission.totalWaypoints}'
-                    : '—',
+                    : 'NONE',
                 style: const TextStyle(
-                  fontSize: 9,
+                  fontFamily: 'Google Sans',
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
                   color: SGTColors.textPrimary,
-                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WaypointList extends StatelessWidget {
-  final PatrolRoute route;
-  final bool isCustom;
-  final void Function(int index)? onRemove;
-
-  const _WaypointList({
-    required this.route,
-    required this.isCustom,
-    this.onRemove,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final mission = context.watch<MissionProvider>();
-
-    return Container(
-      padding: const EdgeInsets.all(11),
-      constraints: const BoxConstraints(maxWidth: 235),
-      decoration: BoxDecoration(
-        color: SGTColors.navyDeep.withOpacity(0.92),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: SGTColors.border,
-          width: 0.5,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  route.name.toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 8,
-                    color: SGTColors.textMuted,
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (isCustom)
-                const Text(
-                  'TAP TO REMOVE',
-                  style: TextStyle(
-                    fontSize: 7,
-                    color: SGTColors.danger,
-                    letterSpacing: 0.7,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          if (route.waypoints.isEmpty)
-            const Text(
-              'Tap the map to add waypoints',
-              style: TextStyle(
-                fontSize: 9,
-                color: SGTColors.textMuted,
-              ),
-            )
-          else
-            ...route.waypoints.asMap().entries.map((e) {
-              final isCurrent =
-                  mission.state == MissionState.executing &&
-                  mission.currentWaypoint == e.key + 1;
-
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: isCustom
-                          ? () => onRemove?.call(e.key)
-                          : null,
-                      child: Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: isCurrent
-                              ? SGTColors.blue
-                              : SGTColors.blue.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(
-                            color: isCurrent
-                                ? SGTColors.blueLight
-                                : SGTColors.border,
-                            width: 0.5,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            '${e.key + 1}',
-                            style: TextStyle(
-                              fontSize: 9,
-                              color: isCurrent
-                                  ? Colors.white
-                                  : SGTColors.blueMuted,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        '${e.value.latitude.toStringAsFixed(4)}, '
-                        '${e.value.longitude.toStringAsFixed(4)}',
-                        style: TextStyle(
-                          fontSize: 9,
-                          color: isCurrent
-                              ? SGTColors.textPrimary
-                              : SGTColors.textSecondary,
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (isCurrent)
-                      const Icon(
-                        Icons.flight,
-                        size: 11,
-                        color: SGTColors.blueMuted,
-                      ),
-                  ],
-                ),
-              );
-            }),
         ],
       ),
     );
@@ -902,22 +706,13 @@ class _MissionControls extends StatelessWidget {
     final drone = context.watch<DroneProvider>();
     final gcs = context.watch<GcsClientProvider>();
     final mission = context.watch<MissionProvider>();
-
-    // See _ActionButtons in home_screen.dart for the same pattern: real
-    // flight gates on gcs_web.py's connection, mock mode stays on
-    // DroneProvider's simulated state.
     final flightReady = drone.useMock ? drone.isConnected : gcs.isConnected;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+      padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
         color: SGTColors.surface,
-        border: Border(
-          top: BorderSide(
-            color: SGTColors.border,
-            width: 0.5,
-          ),
-        ),
+        border: Border(top: BorderSide(color: SGTColors.border, width: 1)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -933,19 +728,22 @@ class _MissionControls extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'MISSION STATUS',
+                      'FLIGHT CONTROLLER STATUS',
                       style: TextStyle(
+                        fontFamily: 'Google Sans',
                         fontSize: 8,
-                        letterSpacing: 1.2,
+                        letterSpacing: 1.0,
                         color: SGTColors.textMuted,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      mission.statusMessage,
+                      mission.statusMessage.toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
+                        fontFamily: 'Google Sans',
                         fontSize: 10,
                         color: SGTColors.textSecondary,
                       ),
@@ -953,15 +751,13 @@ class _MissionControls extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 18),
+              const SizedBox(width: 14),
               SizedBox(
-                width: 105,
+                width: 100,
                 child: _MissionBtn(
                   icon: Icons.upload_outlined,
                   label: 'UPLOAD',
-                  enabled: flightReady &&
-                      mission.canUpload &&
-                      activeRoute.waypoints.isNotEmpty,
+                  enabled: flightReady && mission.canUpload && activeRoute.waypoints.isNotEmpty,
                   onTap: () => mission.uploadMission(
                     activeRoute,
                     useMock: drone.useMock,
@@ -970,12 +766,12 @@ class _MissionControls extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 8),
               SizedBox(
-                width: 105,
+                width: 100,
                 child: _MissionBtn(
-                  icon: Icons.play_arrow,
-                  label: 'START',
+                  icon: Icons.play_arrow_outlined,
+                  label: 'ENGAGE',
                   enabled: flightReady && mission.canStart,
                   primary: true,
                   onTap: () => mission.startMission(
@@ -985,12 +781,12 @@ class _MissionControls extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 8),
               SizedBox(
-                width: 105,
+                width: 100,
                 child: _MissionBtn(
-                  icon: Icons.stop,
-                  label: 'STOP',
+                  icon: Icons.stop_outlined,
+                  label: 'HALT',
                   enabled: flightReady && mission.canStop,
                   danger: mission.canStop,
                   onTap: () => mission.stopMission(
@@ -1008,9 +804,6 @@ class _MissionControls extends StatelessWidget {
   }
 }
 
-/// Shown whenever the drone has broken from its route to hold somewhere
-/// — either a temporary investigate hold (auto-resumes) or a panic
-/// dispatch (holds indefinitely until the operator explicitly resumes).
 class _HoldBanner extends StatelessWidget {
   final MissionProvider mission;
   final DroneProvider drone;
@@ -1022,48 +815,45 @@ class _HoldBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: isPanic ? SGTColors.dangerBg : SGTColors.blue.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(6),
+        color: isPanic ? SGTColors.dangerBg : SGTColors.surfaceRaised,
         border: Border.all(
-          color: isPanic ? const Color(0xFF5a1a1a) : SGTColors.blueLight,
-          width: 0.5,
+          color: isPanic ? SGTColors.danger : SGTColors.textPrimary,
+          width: 1,
         ),
       ),
       child: Row(
         children: [
           Icon(
             isPanic ? Icons.crisis_alert : Icons.search,
-            size: 16,
-            color: isPanic ? SGTColors.danger : SGTColors.blueMuted,
+            size: 14,
+            color: isPanic ? SGTColors.danger : SGTColors.textPrimary,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               isPanic
-                  ? 'PANIC RESPONSE — holding at location. Resume when resolved.'
-                  : 'Investigating — will resume patrol automatically.',
+                  ? 'PANIC RESPONSE ACTIVE / HOLDING POSITION OVER TARGET'
+                  : 'INVESTIGATION HOLD / PATROL WILL RESUME UPON TIMER EXPIRATION',
               style: TextStyle(
-                fontSize: 10,
+                fontFamily: 'Google Sans',
+                fontSize: 9,
                 fontWeight: FontWeight.w500,
-                color: isPanic ? SGTColors.danger : SGTColors.blueMuted,
+                color: isPanic ? SGTColors.danger : SGTColors.textPrimary,
               ),
             ),
           ),
-          // Only panic needs a manual resume — investigate holds clear
-          // themselves on a timer.
           if (isPanic)
             GestureDetector(
               onTap: () => mission.resumePatrol(useMock: drone.useMock, drone: drone),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: SGTColors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: SGTColors.danger, width: 0.5),
+                  color: SGTColors.dangerBg,
+                  border: Border.all(color: SGTColors.danger, width: 1),
                 ),
                 child: const Text(
-                  'RESUME PATROL',
-                  style: TextStyle(fontSize: 9, letterSpacing: 1.0, color: SGTColors.danger, fontWeight: FontWeight.w600),
+                  'RESUME ROUTE',
+                  style: TextStyle(fontFamily: 'Google Sans', fontSize: 9, letterSpacing: 0.8, color: SGTColors.danger, fontWeight: FontWeight.w500),
                 ),
               ),
             ),
@@ -1072,17 +862,6 @@ class _HoldBanner extends StatelessWidget {
     );
   }
 }
-
-
-
-
-
-
-
-
-
-
-
 
 class _MissionBtn extends StatelessWidget {
   final IconData icon;
@@ -1103,47 +882,37 @@ class _MissionBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = danger && enabled
-        ? SGTColors.dangerBg
-        : primary && enabled
-            ? SGTColors.blue
-            : SGTColors.navyLight;
-
-    final foreground = danger && enabled
+    final borderColor = danger && enabled
         ? SGTColors.danger
-        : enabled
+        : (primary && enabled
             ? SGTColors.textPrimary
-            : SGTColors.textMuted;
+            : (enabled ? SGTColors.borderLight : SGTColors.border));
 
-    return InkWell(
+    final textColor = danger && enabled
+        ? SGTColors.danger
+        : (enabled ? SGTColors.textPrimary : SGTColors.textMuted);
+
+    return GestureDetector(
       onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(5),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(
-            color: danger && enabled
-                ? SGTColors.danger.withOpacity(0.45)
-                : enabled
-                    ? SGTColors.borderLight
-                    : SGTColors.border,
-            width: 0.5,
-          ),
+          color: enabled ? SGTColors.surfaceRaised : SGTColors.surface,
+          border: Border.all(color: borderColor, width: 1),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 14, color: foreground),
-            const SizedBox(width: 6),
+            Icon(icon, size: 14, color: textColor),
+            const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
+                fontFamily: 'Google Sans',
                 fontSize: 9,
-                letterSpacing: 1.1,
-                fontWeight: FontWeight.w600,
-                color: foreground,
+                letterSpacing: 0.8,
+                fontWeight: FontWeight.w500,
+                color: textColor,
               ),
             ),
           ],

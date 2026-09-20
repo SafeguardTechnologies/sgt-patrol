@@ -23,6 +23,7 @@ from pymavlink import mavutil
 
 # SITL SERIAL1:            'tcp:127.0.0.1:5762'
 # Real hardware via VM:    'tcp:40.123.253.60:5760'
+#CONNECT = 'tcp:40.123.253.60:5760'
 CONNECT = 'tcp:127.0.0.1:5760'
 
 # --- SIMULATOR SETTINGS — review every one of these before real hardware ---
@@ -42,10 +43,10 @@ PANIC_URL      = 'https://40-123-253-60.sslip.io'
 OPERATOR_TOKEN = '1F9CL6R4byPsrU7JYQaa1xwaradWYF_8'    # must match ~/panic/env on the VM
 
 TRANSIT_ALT      = 33.0    # metres above home for the transit leg
-OBSERVE_ALT      = 20.0    # metres above home once on station
+OBSERVE_ALT      = 15.0    # metres above home once on station
 STANDOFF_M       = 20.0    # horizontal distance held from the panic point
 DEFAULT_APPROACH = 0.0     # bearing used if vehicle is already on the target
-MAX_DISPATCH_M   = 250.0  # refuse coordinates further than this from the vehicle
+MAX_DISPATCH_M   = 450.0  # refuse coordinates further than this from the vehicle
 ARRIVE_RADIUS_M  = 10.0    # considered "on station" inside this radius
 ALERT_POLL_S     = 3.0     # how often to pull the alert list from the VM
 
@@ -119,7 +120,13 @@ ACK_RESULT = {
 
 
 def note(text, level='info'):
-    """Record a line for the browser log panel."""
+    """Record a line for the browser log panel, and echo to stdout.
+
+    The deque alone is only visible via /api/status and the built-in web
+    UI, which meant dispatch diagnostics were invisible to anyone
+    watching the console this process is running in.
+    """
+    print(f'[{level}] {text}', flush=True)
     with lock:
         messages.appendleft({'t': time.strftime('%H:%M:%S'),
                              'text': text, 'level': level})
@@ -447,6 +454,23 @@ def run_dispatch(lat, lon, alert_id):
         note(f'DISPATCH to {lat:.6f}, {lon:.6f} — holding {STANDOFF_M:.0f} m '
              f'out on bearing {brg:.0f} deg, facing {look:.0f} deg', 'warn')
 
+        # 0. establish GUIDED.
+        #
+        # The transit loop in step 3 treats any non-GUIDED mode as an
+        # abort, and ArduCopter will not accept the guided position
+        # targets it sends in any other mode. This used to be a
+        # precondition checked by /api/dispatch rather than something the
+        # sequencer did, so the aircraft armed, took off, and then the
+        # transit loop bailed on the first iteration — leaving it
+        # hovering over its launch point instead of flying to the target.
+        mission['phase'] = 'mode'
+        master.mav.set_mode_send(
+            master.target_system,
+            mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED,
+            MODES['GUIDED'])
+        if not wait_for(lambda s: s['mode'] == 'GUIDED', 8, 'GUIDED mode'):
+            return
+
         # 1. arm
         mission['phase'] = 'arming'
         _send_command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1.0)
@@ -460,6 +484,19 @@ def run_dispatch(lat, lon, alert_id):
         if not wait_for(lambda s: (s['rel_alt'] or 0) >= TRANSIT_ALT - 1.5,
                         90, 'takeoff'):
             return
+
+        # 2b. re-assert GUIDED. ArduCopter can leave GUIDED once a
+        # takeoff completes, and the transit loop below would read that
+        # as the operator taking over and stop the dispatch.
+        if snapshot()['mode'] != 'GUIDED':
+            note('re-asserting GUIDED after takeoff')
+            master.mav.set_mode_send(
+                master.target_system,
+                mavutil.mavlink.MAV_MODE_FLAG_CUSTOM_MODE_ENABLED,
+                MODES['GUIDED'])
+            if not wait_for(lambda s: s['mode'] == 'GUIDED', 8,
+                            'GUIDED after takeoff'):
+                return
 
         # 3. transit to the HOLD point, not the target
         mission['phase'] = 'transit'
@@ -723,8 +760,10 @@ def api_dispatch():
         return jsonify(error='coordinates out of range'), 400
 
     s = snapshot()
-    if s['mode'] != 'GUIDED':
-        return jsonify(error=f"vehicle in {s['mode']}, must be GUIDED"), 409
+    # No GUIDED precondition here on purpose: run_dispatch establishes
+    # GUIDED itself as step 0. Requiring it up front meant an automatic
+    # dispatch (no operator in the loop to change modes) was rejected
+    # 409 on every alert poll until someone switched modes by hand.
     if s['lat'] is None:
         return jsonify(error='no position fix'), 409
 

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "553362978039",
+    "project_id": "sgt-client-app-25746",
+    "storage_bucket": "sgt-client-app-25746.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:553362978039:android:76bd049b9cf6d92d4e4ff2",
+        "android_client_info": {
+          "package_name": "com.example.sgt_client"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPgMpCTxhfC8Ri-za3kmloBMrd5Kknvas"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

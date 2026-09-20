@@ -19,6 +19,7 @@ enum ScenarioTrigger {
   operatorFlagged,     // Operator manually escalated
   loiteringConfirmed,  // Tracker confirmed same individual, dwell-time threshold met
   behaviouralWatch,    // Explainable behavioural intelligence cue from detector
+  stolenVehicleMatch,  // Aerial plate read matched the stolen-vehicle hotlist
 }
 
 /// Result from the alert engine
@@ -48,8 +49,8 @@ class AlertEngineResult {
   /// Key identifying this zone+class combo for feedback learning
   /// (see FeedbackStats). Set by _applyFeedbackAdjustment for
   /// person/vehicle detections; null for scenario triggers (panic,
-  /// fire, operator-escalated) and animal/unknown, which are never
-  /// adjusted by past feedback.
+  /// fire, operator-escalated, stolen-vehicle match) and animal/unknown,
+  /// which are never adjusted by past feedback.
   final String? feedbackKey;
 
   const AlertEngineResult({
@@ -94,8 +95,8 @@ class Color {
 /// real "learns over time" mechanism — statistical, not a retrained
 /// model, but genuinely adaptive and visible to the operator (the
 /// downgraded alert says why). Safety-critical results (red-zone
-/// intrusion, fire, panic) are deliberately never downgraded this way —
-/// see _applyFeedbackAdjustment.
+/// intrusion, fire, panic, stolen-vehicle match) are deliberately never
+/// downgraded this way — see _applyFeedbackAdjustment.
 class AlertEngine {
 
   final SiteConfig siteConfig;
@@ -190,8 +191,8 @@ class AlertEngine {
   }) {
 
     // Step 1 — Scenario triggers bypass all zone/time logic AND feedback
-    // adjustment — panic/fire/operator-escalated are safety-critical and
-    // must never be softened by past dismiss history.
+    // adjustment — panic/fire/operator-escalated/stolen-vehicle-match are
+    // safety-critical and must never be softened by past dismiss history.
     if (scenario != ScenarioTrigger.none) {
       return _handleScenario(scenario, detectionClass);
     }
@@ -282,6 +283,23 @@ class AlertEngine {
               'for an extended period. Drone dispatching automatically to '
               'investigate. Verify on live feed.',
           showCallAuthorities: false,
+        );
+
+      case ScenarioTrigger.stolenVehicleMatch:
+        // Detector-side plate OCR (aggregated across multiple frames of
+        // the same tracked vehicle, see plate_recognition.py) matched the
+        // stolen-vehicle hotlist. This is an automated plate read, not a
+        // human-confirmed identification — always requires operator
+        // visual verification before any physical response, same
+        // principle as every other critical alert here.
+        return _critical(
+          title: '🚔 STOLEN VEHICLE — PLATE MATCH',
+          description: 'Aerial plate read matches the stolen-vehicle '
+              'hotlist. This is an automated read aggregated across '
+              'several frames — verify visually before any physical '
+              'response.',
+          showCallAuthorities: true,
+          showDispatchDrone: true,
         );
 
       default:
@@ -488,8 +506,9 @@ class AlertEngine {
     // Record this sighting and check for a repeat-visit pattern — same
     // vehicle-class+zone appearing multiple times in the last hour.
     // Class-level, not per-plate — good enough for a rule-based first
-    // pass; per-vehicle identity (plate OCR or visual re-ID) is a
-    // separate, real ML component, not built yet.
+    // pass; per-vehicle identity via plate OCR now exists separately
+    // (see ScenarioTrigger.stolenVehicleMatch above) but is deliberately
+    // kept out of this zone-frequency pattern, which stays class-level.
     final visitCount =
         _recordSighting(DetectionClass.vehicle, zoneObj, window: _repeatVisitWindow);
     final isRepeatVisitor = visitCount >= _repeatVisitThreshold;

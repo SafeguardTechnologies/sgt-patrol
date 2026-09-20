@@ -17,8 +17,6 @@ import 'providers/route_provider.dart';
 import 'providers/gemini_provider.dart';
 import 'providers/gcs_client_provider.dart';
 
-
-
 void main() {
   print('[SGT] main() started');
   
@@ -36,7 +34,14 @@ void main() {
         ChangeNotifierProvider(create: (_) {
           print('[SGT] Creating DroneProvider');
           final provider = DroneProvider();
-          provider.useMock = true;
+          // Real flight, not simulation. With useMock true, home_screen's
+          // ARM/TAKEOFF route to DroneProvider's mock instead of
+          // gcs.arm()/gcs.takeoff(), and flightReady gates on the mock's
+          // connection state — which is why those buttons appeared dead
+          // while the identical ones in Settings (always gcs.*) worked.
+          // DroneProvider stays registered for mock-route visuals and
+          // map-marker cosmetics only.
+          provider.useMock = false;
           provider.connect();
           return provider;
         }),
@@ -55,43 +60,26 @@ void main() {
             final provider = RosProvider();
             provider.connect();
             return provider;
-
           },
         ),
         ChangeNotifierProvider(create: (_) {
-        print('[SGT] Creating GeminiProvider');
-        final provider = GeminiProvider();
-        provider.connect();
-        return provider;
+          print('[SGT] Creating GeminiProvider');
+          final provider = GeminiProvider();
+          provider.connect();
+          return provider;
         }),
         ChangeNotifierProvider(create: (_) {
           print('[SGT] Creating GcsClientProvider');
-          // Panic alerts + dispatch, backed by gcs_web.py on the laptop.
-          // HARDWARE TEST NOTE: confirm gcs_web.py's own CONNECT setting
-          // points at the real Pixhawk 6C link (not SITL) before trusting
-          // any telemetry or dispatch behaviour surfaced through this
-          // provider. See gcs_client_provider.dart's header comment.
           final provider = GcsClientProvider();
           provider.connect();
           return provider;
         }),
       ],
-
-      // _ProviderWiring connects DetectionProvider and DroneProvider
-      // together once both exist — see class below.
       child: const _ProviderWiring(child: SGTPatrolApp()),
     ),
   );
 }
 
-/// Wires cross-provider callbacks once, after all providers in the tree
-/// above have been created.
-///
-/// Specifically: when the operator verifies a recurring-presence pattern
-/// (loitering / unusual vehicle frequency) as a real threat in
-/// DetectionProvider, that hands off to DroneProvider.focusOn() so the
-/// drone re-tasks toward that zone. Without this wiring, verifyThreat()
-/// still logs the confirmation correctly — it just won't move the drone.
 class _ProviderWiring extends StatefulWidget {
   final Widget child;
   const _ProviderWiring({required this.child});
@@ -120,19 +108,13 @@ class _ProviderWiringState extends State<_ProviderWiring> {
         drone.focusOn(lat: lat, lng: lng, reason: reason);
       };
 
-       // Live drone position for DetectionProvider — replaces the old
-      // connect(lat, lng) snapshot, which went stale as soon as the
-      // drone moved after detection started.
       detection.getDronePosition = () => (lat: drone.latitude, lng: drone.longitude);
 
-      // Wire ROS 2 dispatch_drone command
       ros.onDispatchDrone = (reason, confidence) {
-        // Trigger panic/critical alert in detection system
         detection.triggerPanic(
           lat: drone.latitude != 0.0 ? drone.latitude : null,
           lng: drone.longitude != 0.0 ? drone.longitude : null,
         );
-        // Autonomously dispatch drone to last known position
         if (!drone.useMock && drone.latitude != 0.0) {
           drone.focusOn(
             lat: drone.latitude,
@@ -143,27 +125,36 @@ class _ProviderWiringState extends State<_ProviderWiring> {
         print('[SGT] Auto-dispatch: drone investigating $reason');
       };
 
-      // Wire ROS 2 raise_alert command
       ros.onRaiseAlert = (reason, confidence) {
         print('[SGT] ROS alert: $reason ($confidence%)');
-        // DetectionProvider already handles alerts via WebSocket
-        // This is a secondary ROS 2 path for non-video detections
       };
 
-      // Panic-button dispatch is NOT wired here on purpose. gcs_web.py
-      // polls the VM for pending panic alerts and exposes them via
-      // GcsClientProvider.alerts (context.watch/read<GcsClientProvider>()
-      // in whichever screen shows the alerts panel). That screen should
-      // call gcs.dispatch(lat: ..., lon: ..., id: ...) directly, behind
-      // an explicit operator confirmation — same as gcs_web.py's own
-      // built-in UI requires before dispatching. No automatic hand-off
-      // from detection/ROS into a real flight command belongs here.
+      // Automatic panic dispatch. gcs_web.py polls the VM for pending
+      // panic alerts and exposes them via GcsClientProvider.alerts; the
+      // provider dispatches on arrival rather than waiting for an
+      // operator to confirm (_maybeAutoDispatch, called from the alert
+      // poll). The TX16S companion switch still gates it.
+      //
+      // This hook fires just before the dispatch request goes out. A
+      // gcs_web.py dispatch and a MissionProvider patrol command the
+      // same airframe over independent MAVLink paths with nothing on the
+      // FC arbitrating between them, so the local mission is stood down
+      // here first. A panic outranks a patrol.
+      gcs.onAutoDispatch = (alert) {
+        if (mission.state == MissionState.executing ||
+            mission.state == MissionState.holding) {
+          // Not stopMission(): its RTL would fight the dispatch that is
+          // about to launch. Clear local state only.
+          mission.abandonForRemoteDispatch();
+        }
+        print('[SGT] Auto-dispatching to panic alert ${alert.id} '
+            '(${alert.lat}, ${alert.lon})');
+      };
 
       _wired = true;
     }
     return widget.child;
   }
-
 }
 
 final _router = GoRouter(
@@ -192,12 +183,6 @@ class SGTPatrolApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: SGTTheme.dark,
       routerConfig: _router,
-      // AuthGate reads OperatorSession and shows LoginScreen instead of
-      // whatever route was requested until session.isAuthenticated is
-      // true. builder wraps the ROUTED content, so this works with
-      // GoRouter without needing a dedicated /login route or redirect
-      // logic — AuthGate was already written this way, it just was
-      // never actually used anywhere in the app before this.
       builder: (context, child) => AuthGate(child: child ?? const SizedBox.shrink()),
     );
   }
@@ -224,28 +209,37 @@ class AppShell extends StatelessWidget {
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: SGTColors.navyDeep,
-          border: Border(top: BorderSide(color: SGTColors.border, width: 0.5)),
+          border: Border(top: BorderSide(color: SGTColors.border, width: 1)),
         ),
         child: SafeArea(
           child: Row(
             children: navItems.map((item) {
               final isActive = location == item.path;
               return Expanded(
-                child: InkWell(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => context.go(item.path),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(item.icon, size: 20,
-                          color: isActive ? SGTColors.blueMuted : SGTColors.textMuted),
+                        Icon(
+                          item.icon,
+                          size: 18,
+                          color: isActive ? SGTColors.textPrimary : SGTColors.textMuted,
+                        ),
                         const SizedBox(height: 4),
-                        Text(item.label,
+                        Text(
+                          item.label,
                           style: TextStyle(
-                            fontSize: 9, letterSpacing: 1.0, fontWeight: FontWeight.w500,
-                            color: isActive ? SGTColors.blueMuted : SGTColors.textMuted,
-                          )),
+                            fontFamily: 'Google Sans',
+                            fontSize: 9,
+                            letterSpacing: 1.0,
+                            fontWeight: isActive ? FontWeight.w500 : FontWeight.w400,
+                            color: isActive ? SGTColors.textPrimary : SGTColors.textMuted,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -258,8 +252,3 @@ class AppShell extends StatelessWidget {
     );
   }
 }
-
-// RoutesScreen and SettingsScreen now come from their real files
-// (screens/routes_screen.dart, screens/settings_screen.dart) — see
-// imports above. Placeholder classes that used to live here and shadow
-// those real screens have been removed.

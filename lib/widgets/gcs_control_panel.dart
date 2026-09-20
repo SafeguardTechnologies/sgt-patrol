@@ -1,34 +1,9 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/theme.dart';
 import '../providers/gcs_client_provider.dart';
 
-/// GcsControlPanel — mirrors gcs_web.py's own built-in browser page
-/// (127.0.0.1:8080): telemetry tiles, link health, the gate-status
-/// banner, recovery mode buttons, arm/takeoff, and guided controls
-/// (altitude/goto/yaw).
-///
-/// Lives inside the SETTINGS screen (screens/settings_screen.dart),
-/// wrapped in a _SettingsCard with a warning banner above it — this was
-/// deliberately kept out of the Fly-tab sidebar, which was already
-/// dense before this existed, and out of the Mission tab, which is a
-/// full-bleed map with no spare room. See the conversation this was
-/// built from for the reasoning.
-///
-/// Deliberately namespaced apart from _ActionButtons' ARM/TAKEOFF
-/// buttons on the Fly tab — those call DroneProvider's own raw MAVLink
-/// socket (patrol-mission path). Everything in this panel calls
-/// GcsClientProvider, i.e. goes through gcs_web.py. Same vehicle, two
-/// independent command paths — see gcs_client_provider.dart's header
-/// comment on why they coexist and the mutual-exclusion guard already
-/// in RemoteAlertPanel for the dispatch-vs-local-mission case.
-///
-/// This panel does NOT add its own mutual-exclusion guard against
-/// MissionProvider — arm/takeoff/goto here go straight to gcs_web.py's
-/// own gate() and require() checks server-side, same protection the
-/// browser page itself relies on. If you're driving both this panel
-/// and a local patrol mission at once, that's on you, same as having
-/// two browser tabs open against gcs_web.py already was.
 class GcsControlPanel extends StatefulWidget {
   const GcsControlPanel({super.key});
 
@@ -39,12 +14,17 @@ class GcsControlPanel extends StatefulWidget {
 class _GcsControlPanelState extends State<GcsControlPanel> {
   final _altController = TextEditingController(text: '20');
   final _headingController = TextEditingController(text: '0');
+  final _motorController = TextEditingController(text: '0');
+  final _throttleController = TextEditingController(text: '8');
+
   bool _busy = false;
 
   @override
   void dispose() {
     _altController.dispose();
     _headingController.dispose();
+    _motorController.dispose();
+    _throttleController.dispose();
     super.dispose();
   }
 
@@ -56,7 +36,7 @@ class _GcsControlPanelState extends State<GcsControlPanel> {
       setState(() => _busy = false);
       if (err != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err), backgroundColor: SGTColors.danger),
+          SnackBar(content: Text(err), backgroundColor: SGTColors.surfaceRaised),
         );
       }
     }
@@ -69,88 +49,142 @@ class _GcsControlPanelState extends State<GcsControlPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('GCS CONTROL',
-            style: TextStyle(
-                fontSize: 9, color: Color(0xFF8C98A8), letterSpacing: 1.5)),
-        const SizedBox(height: 8),
+        const Text(
+          'GCS HARDWARE LINK',
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            fontSize: 9,
+            color: SGTColors.textMuted,
+            letterSpacing: 1.5,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 10),
 
         _TelemetryGrid(gcs: gcs),
-        const SizedBox(height: 8),
-        _LinkHealthRow(gcs: gcs),
         const SizedBox(height: 10),
+        _LinkHealthRow(gcs: gcs),
+        const SizedBox(height: 12),
 
         if (!gcs.isGateOpen)
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(10),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: SGTColors.dangerBg,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFF5a1a1a), width: 0.5),
+              color: SGTColors.surfaceRaised,
+              border: Border.all(color: SGTColors.textPrimary, width: 1),
             ),
-            child: Text(
-              'BLOCKED — ${gcs.gateReason}',
-              style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: SGTColors.danger),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline, size: 15, color: SGTColors.danger),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'SAFETY GATE BLOCKED: ${gcs.gateReason?.toUpperCase() ?? "DISARMED / UNKNOWN"}',
+                    style: const TextStyle(
+                      fontFamily: 'Google Sans',
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: SGTColors.danger,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
 
-        const Text('RECOVERY — ALWAYS AVAILABLE',
-            style: TextStyle(
-                fontSize: 9, color: Color(0xFF8C98A8), letterSpacing: 1.0)),
-        const SizedBox(height: 6),
+        const Text(
+          'FLIGHT RECOVERY / DIRECT OVERRIDE',
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            fontSize: 9,
+            color: SGTColors.textMuted,
+            letterSpacing: 1.0,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [
-            _ModeChip(label: 'RTL', danger: true, busy: _busy,
-                onTap: () => _run(() => gcs.setMode('RTL'))),
-            _ModeChip(label: 'LAND', danger: true, busy: _busy,
-                onTap: () => _run(() => gcs.setMode('LAND'))),
-            _ModeChip(label: 'BRAKE', busy: _busy,
-                onTap: () => _run(() => gcs.setMode('BRAKE'))),
-            _ModeChip(label: 'LOITER', busy: _busy,
-                onTap: () => _run(() => gcs.setMode('LOITER'))),
-            _ModeChip(label: 'ALT HOLD', busy: _busy,
-                onTap: () => _run(() => gcs.setMode('ALT_HOLD'))),
+            _ModeChip(
+              label: 'RTL',
+              danger: true,
+              busy: _busy,
+              onTap: () => _run(() => gcs.setMode('RTL')),
+            ),
+            _ModeChip(
+              label: 'LAND',
+              danger: true,
+              busy: _busy,
+              onTap: () => _run(() => gcs.setMode('LAND')),
+            ),
+            _ModeChip(
+              label: 'BRAKE',
+              busy: _busy,
+              onTap: () => _run(() => gcs.setMode('BRAKE')),
+            ),
+            _ModeChip(
+              label: 'LOITER',
+              busy: _busy,
+              onTap: () => _run(() => gcs.setMode('LOITER')),
+            ),
+            _ModeChip(
+              label: 'ALT HOLD',
+              busy: _busy,
+              onTap: () => _run(() => gcs.setMode('ALT_HOLD')),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
 
-        const Text('GROUND',
-            style: TextStyle(
-                fontSize: 9, color: Color(0xFF8C98A8), letterSpacing: 1.0)),
-        const SizedBox(height: 6),
+        const Text(
+          'ACTUATORS / GROUND CHECK',
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            fontSize: 9,
+            color: SGTColors.textMuted,
+            letterSpacing: 1.0,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: _ActionChip(
-                label: gcs.armed ? 'DISARM' : 'ARM',
+                label: gcs.armed ? 'DISARM MOTORS' : 'ARM MOTORS',
                 enabled: !_busy && gcs.serverReachable,
                 onTap: () => _run(() => gcs.armed ? gcs.disarm() : gcs.arm()),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Expanded(
               child: _ActionChip(
-                label: 'TAKEOFF',
+                label: 'TAKEOFF (20M)',
                 enabled: !_busy && gcs.serverReachable && gcs.armed,
                 onTap: () => _run(() => gcs.takeoff(20)),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
 
-        const Text('GUIDED — REQUIRES SWITCH',
-            style: TextStyle(
-                fontSize: 9, color: Color(0xFF8C98A8), letterSpacing: 1.0)),
-        const SizedBox(height: 6),
+        const Text(
+          'GUIDED TARGETING / REQUIRES ARM',
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            fontSize: 9,
+            color: SGTColors.textMuted,
+            letterSpacing: 1.0,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
         _ActionChip(
-          label: 'ENTER GUIDED',
+          label: 'SWITCH MODE -> GUIDED',
           enabled: !_busy && gcs.serverReachable,
           onTap: () => _run(() => gcs.setMode('GUIDED')),
         ),
@@ -160,14 +194,14 @@ class _GcsControlPanelState extends State<GcsControlPanel> {
             Expanded(
               child: _NumberField(
                 controller: _altController,
-                suffix: 'm',
+                suffix: 'M',
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Expanded(
               flex: 2,
               child: _ActionChip(
-                label: 'GO TO ALTITUDE',
+                label: 'COMMAND ALTITUDE',
                 enabled: !_busy && gcs.serverReachable && gcs.armed,
                 onTap: () {
                   final alt = double.tryParse(_altController.text);
@@ -184,10 +218,10 @@ class _GcsControlPanelState extends State<GcsControlPanel> {
             Expanded(
               child: _NumberField(
                 controller: _headingController,
-                suffix: '°',
+                suffix: 'DEG',
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Expanded(
               flex: 2,
               child: _ActionChip(
@@ -202,6 +236,64 @@ class _GcsControlPanelState extends State<GcsControlPanel> {
             ),
           ],
         ),
+        const SizedBox(height: 14),
+
+        const Text(
+          'MOTOR TEST / PROPS OFF',
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            fontSize: 9,
+            color: SGTColors.danger,
+            letterSpacing: 1.0,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (!gcs.motorTestEnabled)
+          Text(
+            'MOTOR TEST DISABLED SERVER-SIDE',
+            style: const TextStyle(
+              fontFamily: 'Google Sans',
+              fontSize: 9,
+              color: SGTColors.textMuted,
+              letterSpacing: 0.5,
+            ),
+          )
+        else ...[
+          Row(
+            children: [
+              Expanded(
+                child: _NumberField(
+                  controller: _motorController,
+                  suffix: '# (0=ALL)',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _NumberField(
+                  controller: _throttleController,
+                  suffix: '%',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _ActionChip(
+            label: 'RUN MOTOR TEST (2S)',
+            enabled: !_busy && gcs.serverReachable,
+            onTap: () {
+              final motor = int.tryParse(_motorController.text) ?? 0;
+              final pct = double.tryParse(_throttleController.text) ?? 8;
+              if (motor < 0 || motor > gcs.motorCount) return;
+              if (pct <= 0 || pct > 100) return;
+              _run(() => gcs.motorTest(
+                    motor: motor,
+                    throttlePct: pct,
+                    seconds: 2,
+                  ));
+            },
+          ),
+        ],
       ],
     );
   }
@@ -214,23 +306,42 @@ class _TelemetryGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      _Tile('MODE', gcs.mode ?? '—'),
-      _Tile('ARMED', gcs.armed ? 'armed' : 'disarmed',
-          valueColor: gcs.armed ? SGTColors.danger : null),
-      _Tile('ALT AGL', gcs.relAltitude != null
-          ? '${gcs.relAltitude!.toStringAsFixed(1)} m' : '—'),
-      _Tile('GROUND SPD', gcs.groundspeed != null
-          ? '${gcs.groundspeed!.toStringAsFixed(1)} m/s' : '—'),
-      _Tile('BATTERY', gcs.voltage != null
-          ? '${gcs.voltage!.toStringAsFixed(1)} V' : '—'),
-      _Tile('SATS / HDOP', gcs.satellites != null
-          ? '${gcs.satellites} / ${gcs.hdop?.toStringAsFixed(1) ?? "—"}' : '—'),
+      _Tile('MODE', gcs.mode ?? 'NONE'),
+      _Tile(
+        'ARM STATE',
+        gcs.armed ? 'ARMED' : 'DISARMED',
+        valueColor: gcs.armed ? SGTColors.danger : SGTColors.textPrimary,
+      ),
+      _Tile(
+        'ALT AGL',
+        gcs.relAltitude != null
+            ? '${gcs.relAltitude!.toStringAsFixed(1)} M'
+            : 'NONE',
+      ),
+      _Tile(
+        'GROUND SPD',
+        gcs.groundspeed != null
+            ? '${gcs.groundspeed!.toStringAsFixed(1)} M/S'
+            : 'NONE',
+      ),
+      _Tile(
+        'BATTERY',
+        gcs.voltage != null
+            ? '${gcs.voltage!.toStringAsFixed(1)} V'
+            : 'NONE',
+      ),
+      _Tile(
+        'SATS / HDOP',
+        gcs.satellites != null
+            ? '${gcs.satellites} / ${gcs.hdop?.toStringAsFixed(1) ?? "NONE"}'
+            : 'NONE',
+      ),
     ];
 
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: tiles.map((t) => SizedBox(width: 100, child: t)).toList(),
+      children: tiles.map((t) => SizedBox(width: 105, child: t)).toList(),
     );
   }
 }
@@ -244,24 +355,34 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: SGTColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: SGTColors.border, width: 0.5),
+        border: Border.all(color: SGTColors.border, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 8, color: Color(0xFF8C98A8), letterSpacing: 0.5)),
-          const SizedBox(height: 3),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: valueColor ?? Colors.white)),
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Google Sans',
+              fontSize: 8,
+              color: SGTColors.textMuted,
+              letterSpacing: 0.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontFamily: 'Google Sans',
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              color: valueColor ?? SGTColors.textPrimary,
+            ),
+          ),
         ],
       ),
     );
@@ -276,11 +397,15 @@ class _LinkHealthRow extends StatelessWidget {
   Widget build(BuildContext context) {
     String fmt(double v) => v.toStringAsFixed(0);
     return Text(
-      'msgs ${gcs.serverReachable ? fmt(gcs.msgRate) : "—"}/s   '
-      'heartbeat ${gcs.serverReachable ? fmt(gcs.hbRate) : "—"}/s   '
-      'bad ${gcs.badRate.toStringAsFixed(0)}/s   '
-      'cmd RTT ${gcs.ackMs != null ? "${gcs.ackMs!.toStringAsFixed(0)} ms" : "—"}',
-      style: const TextStyle(fontSize: 10, color: Color(0xFF6b7684)),
+      'MSGS: ${gcs.serverReachable ? fmt(gcs.msgRate) : "0"}/S   '
+      'HB: ${gcs.serverReachable ? fmt(gcs.hbRate) : "0"}/S   '
+      'DROP: ${gcs.badRate.toStringAsFixed(0)}/S   '
+      'RTT: ${gcs.ackMs != null ? "${gcs.ackMs!.toStringAsFixed(0)} MS" : "NONE"}',
+      style: const TextStyle(
+        fontFamily: 'Google Sans',
+        fontSize: 9,
+        color: SGTColors.textMuted,
+      ),
     );
   }
 }
@@ -290,27 +415,37 @@ class _ModeChip extends StatelessWidget {
   final bool danger;
   final bool busy;
   final VoidCallback onTap;
-  const _ModeChip(
-      {required this.label, this.danger = false, required this.busy, required this.onTap});
+
+  const _ModeChip({
+    required this.label,
+    this.danger = false,
+    required this.busy,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final color = danger ? SGTColors.danger : SGTColors.warning;
+    final color = danger ? SGTColors.danger : SGTColors.textPrimary;
+    final borderColor = danger ? SGTColors.textPrimary : SGTColors.border;
+
     return GestureDetector(
       onTap: busy ? null : onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: color.withOpacity(busy ? 0.08 : 0.15),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: color.withOpacity(busy ? 0.4 : 1), width: 0.5),
+          color: SGTColors.surfaceRaised,
+          border: Border.all(color: borderColor.withOpacity(busy ? 0.3 : 1), width: 1),
         ),
-        child: Text(label,
-            style: TextStyle(
-                fontSize: 10,
-                letterSpacing: 0.8,
-                fontWeight: FontWeight.w500,
-                color: color.withOpacity(busy ? 0.4 : 1))),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            fontSize: 9,
+            letterSpacing: 0.8,
+            fontWeight: FontWeight.w500,
+            color: color.withOpacity(busy ? 0.3 : 1),
+          ),
+        ),
       ),
     );
   }
@@ -320,27 +455,37 @@ class _ActionChip extends StatelessWidget {
   final String label;
   final bool enabled;
   final VoidCallback onTap;
-  const _ActionChip({required this.label, required this.enabled, required this.onTap});
+
+  const _ActionChip({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: enabled ? onTap : null,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: enabled ? SGTColors.blue.withOpacity(0.15) : SGTColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(4),
+          color: enabled ? SGTColors.surfaceRaised : SGTColors.surface,
           border: Border.all(
-              color: enabled ? SGTColors.blue : SGTColors.border, width: 0.5),
+            color: enabled ? SGTColors.textPrimary : SGTColors.border,
+            width: 1,
+          ),
         ),
-        child: Text(label,
-            style: TextStyle(
-                fontSize: 10,
-                letterSpacing: 0.8,
-                fontWeight: FontWeight.w500,
-                color: enabled ? SGTColors.blue : SGTColors.textMuted)),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Google Sans',
+            fontSize: 9,
+            letterSpacing: 0.8,
+            fontWeight: FontWeight.w500,
+            color: enabled ? SGTColors.textPrimary : SGTColors.textMuted,
+          ),
+        ),
       ),
     );
   }
@@ -349,16 +494,16 @@ class _ActionChip extends StatelessWidget {
 class _NumberField extends StatelessWidget {
   final TextEditingController controller;
   final String suffix;
+
   const _NumberField({required this.controller, required this.suffix});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
       decoration: BoxDecoration(
-        color: SGTColors.surfaceRaised,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: SGTColors.border, width: 0.5),
+        color: SGTColors.surface,
+        border: Border.all(color: SGTColors.border, width: 1),
       ),
       child: Row(
         children: [
@@ -366,7 +511,11 @@ class _NumberField extends StatelessWidget {
             child: TextField(
               controller: controller,
               keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-              style: const TextStyle(fontSize: 12, color: Colors.white),
+              style: const TextStyle(
+                fontFamily: 'Google Sans',
+                fontSize: 12,
+                color: SGTColors.textPrimary,
+              ),
               decoration: const InputDecoration(
                 border: InputBorder.none,
                 isDense: true,
@@ -374,8 +523,14 @@ class _NumberField extends StatelessWidget {
               ),
             ),
           ),
-          Text(suffix,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF8C98A8))),
+          Text(
+            suffix,
+            style: const TextStyle(
+              fontFamily: 'Google Sans',
+              fontSize: 10,
+              color: SGTColors.textMuted,
+            ),
+          ),
         ],
       ),
     );

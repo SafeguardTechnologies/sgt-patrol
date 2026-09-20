@@ -4,25 +4,24 @@ import '../theme/theme.dart';
 import '../providers/gcs_client_provider.dart';
 import '../providers/mission_provider.dart';
 
-/// _RemoteAlertPanel — shows panic alerts from gcs_web.py (a remote phone
-/// button, relayed through the VM at PANIC_URL), with a DISPATCH button
-/// per alert and an ABORT for an active dispatch.
+/// RemoteAlertPanel — panic alerts from gcs_web.py (a remote phone
+/// button, relayed through the VM at PANIC_URL), with live dispatch
+/// status and an ABORT for an active dispatch.
 ///
-/// This is deliberately SEPARATE from _AlertPanel (video/ROS detections,
-/// DetectionProvider) and _PanicButton (operator's own position, raw
-/// MAVLink reposition via MissionProvider/DroneProvider). Those three
-/// alert sources are genuinely different things with different dispatch
-/// mechanics — see the conversation this was built from for why they
-/// weren't merged into one path.
+/// AUTO-DISPATCH: incoming alerts launch the aircraft automatically
+/// (GcsClientProvider._maybeAutoDispatch, fired from the alert poll), so
+/// the per-alert DISPATCH button here is a manual fallback for when auto
+/// was skipped or rejected — usually a closed safety gate or a local
+/// mission that had to clear first. autoDispatchError says which.
 ///
-/// MUTUAL EXCLUSION: gcs_web.py's dispatch (arm -> takeoff -> standoff)
-/// and MissionProvider's own mission (patrol / local panic reposition)
-/// both command the same vehicle through independent MAVLink connections.
-/// Nothing on the flight-controller side arbitrates between them. This
-/// panel disables DISPATCH while MissionProvider reports an active local
-/// mission, and shows why — but this is a software-only guard on the
-/// Dart side, same caveat as gcs_web.py's own gate(): it does not stop
-/// someone from using gcs_web.py's own built-in web UI at the same time.
+/// MUTUAL EXCLUSION: a gcs_web.py dispatch and a MissionProvider patrol
+/// command the same vehicle over independent MAVLink paths, with nothing
+/// on the flight controller arbitrating between them. The manual button
+/// below is disabled while a local mission runs; auto-dispatch instead
+/// stands the local mission down (main.dart's onAutoDispatch hook),
+/// since a panic outranks a patrol. Both are software-only guards — same
+/// caveat as gcs_web.py's own gate(): neither stops someone using
+/// gcs_web.py's built-in web UI at the same time.
 class RemoteAlertPanel extends StatelessWidget {
   const RemoteAlertPanel({super.key});
 
@@ -34,10 +33,6 @@ class RemoteAlertPanel extends StatelessWidget {
     final localMissionActive = mission.state == MissionState.executing ||
         mission.state == MissionState.holding;
 
-    // Nothing to show: no alerts, no error, no active remote mission.
-    // Keeps the sidebar quiet when there's nothing remote going on,
-    // same as _AlertPanel collapsing when DetectionProvider has no
-    // active alerts.
     if (gcs.alerts.isEmpty &&
         gcs.alertsError == null &&
         !gcs.missionActive) {
@@ -49,20 +44,23 @@ class RemoteAlertPanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Text('REMOTE ALERTS',
-                style: TextStyle(
-                    fontSize: 9,
-                    color: Color(0xFF8C98A8),
-                    letterSpacing: 1.5)),
+            const Text(
+              'REMOTE ALERTS',
+              style: TextStyle(
+                fontFamily: 'Google Sans',
+                fontSize: 9,
+                color: SGTColors.textMuted,
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
             const Spacer(),
             Container(
-              width: 6,
-              height: 6,
+              width: 5,
+              height: 5,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: gcs.isConnected
-                    ? SGTColors.online
-                    : SGTColors.textMuted,
+                color: gcs.isConnected ? SGTColors.textPrimary : SGTColors.danger,
               ),
             ),
           ],
@@ -71,15 +69,21 @@ class RemoteAlertPanel extends StatelessWidget {
 
         if (gcs.alertsError != null) _RemoteAlertError(message: gcs.alertsError!),
 
+        if (gcs.autoDispatchError != null)
+          _RemoteAlertError(
+            message: gcs.autoDispatchError!,
+            prefix: null, // already a full sentence from the provider
+            icon: Icons.flight_takeoff,
+          ),
+
         if (gcs.missionActive) _RemoteMissionStatus(gcs: gcs),
 
         if (localMissionActive && gcs.alerts.isNotEmpty)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              'Local mission active — remote dispatch disabled until it '
-              'clears, to avoid two systems commanding the vehicle at once.',
-              style: TextStyle(fontSize: 10, color: SGTColors.warning),
+              'Local mission active: remote dispatch disabled until cleared.',
+              style: TextStyle(fontFamily: 'Google Sans', fontSize: 10, color: SGTColors.danger),
             ),
           ),
 
@@ -89,7 +93,7 @@ class RemoteAlertPanel extends StatelessWidget {
               disabledReason: !gcs.isGateOpen
                   ? gcs.gateReason
                   : (gcs.missionActive
-                      ? 'a remote dispatch is already running'
+                      ? 'remote dispatch already active'
                       : (localMissionActive
                           ? 'local mission active'
                           : null)),
@@ -103,7 +107,13 @@ class RemoteAlertPanel extends StatelessWidget {
 
 class _RemoteAlertError extends StatelessWidget {
   final String message;
-  const _RemoteAlertError({required this.message});
+  final String? prefix;
+  final IconData icon;
+  const _RemoteAlertError({
+    required this.message,
+    this.prefix = 'REMOTE FEED ERROR',
+    this.icon = Icons.wifi_off,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -112,16 +122,23 @@ class _RemoteAlertError extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: SGTColors.dangerBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF5a1a1a), width: 0.5),
+        border: Border.all(color: SGTColors.danger, width: 1),
       ),
       child: Row(
         children: [
-          const Icon(Icons.wifi_off, size: 14, color: SGTColors.danger),
+          Icon(icon, size: 14, color: SGTColors.danger),
           const SizedBox(width: 8),
           Expanded(
-            child: Text('Remote alert feed: $message',
-                style: const TextStyle(fontSize: 11, color: SGTColors.danger)),
+            child: Text(
+              prefix == null
+                  ? message.toUpperCase()
+                  : '$prefix: ${message.toUpperCase()}',
+              style: const TextStyle(
+                fontFamily: 'Google Sans',
+                fontSize: 10,
+                color: SGTColors.danger,
+              ),
+            ),
           ),
         ],
       ),
@@ -138,58 +155,64 @@ class _RemoteMissionStatus extends StatelessWidget {
     final dist = gcs.missionDistance;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF2a1f00),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF5a3a00), width: 0.5),
+        color: SGTColors.surfaceRaised,
+        border: Border.all(color: SGTColors.textPrimary, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.flight, size: 14, color: SGTColors.warning),
+              const Icon(Icons.flight, size: 14, color: SGTColors.textPrimary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'DISPATCH: ${gcs.missionPhase}'
-                  '${dist != null ? '  —  ${dist.toStringAsFixed(0)} m to go' : ''}',
+                  'DISPATCH: ${gcs.missionPhase.toUpperCase()}'
+                  '${dist != null ? ' / ${dist.toStringAsFixed(0)}M REMAINING' : ''}',
                   style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: SGTColors.warning),
+                    fontFamily: 'Google Sans',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.6,
+                    color: SGTColors.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           GestureDetector(
             onTap: () async {
               final err = await gcs.abort();
               if (context.mounted && err != null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                      content: Text('Abort failed: $err'),
-                      backgroundColor: SGTColors.danger),
+                    content: Text('Abort failed: $err'),
+                    backgroundColor: SGTColors.danger,
+                  ),
                 );
               }
             },
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 9),
               decoration: BoxDecoration(
-                color: SGTColors.danger.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: SGTColors.danger, width: 0.5),
+                color: SGTColors.dangerBg,
+                border: Border.all(color: SGTColors.danger, width: 1),
               ),
-              child: const Text('ABORT DISPATCH',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 10,
-                      letterSpacing: 0.8,
-                      fontWeight: FontWeight.w500,
-                      color: SGTColors.danger)),
+              child: const Text(
+                'ABORT DISPATCH',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Google Sans',
+                  fontSize: 10,
+                  letterSpacing: 1.0,
+                  fontWeight: FontWeight.w500,
+                  color: SGTColors.danger,
+                ),
+              ),
             ),
           ),
         ],
@@ -213,11 +236,10 @@ class _RemoteAlertCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: SGTColors.dangerBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF5a1a1a), width: 0.5),
+        border: Border.all(color: SGTColors.danger, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,63 +249,75 @@ class _RemoteAlertCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: SGTColors.danger.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(3),
-                  border: Border.all(color: SGTColors.danger, width: 0.5),
+                  border: Border.all(color: SGTColors.danger, width: 1),
                 ),
-                child: const Text('PANIC',
-                    style: TextStyle(
-                        fontSize: 9,
-                        color: SGTColors.danger,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.0)),
+                child: const Text(
+                  'PANIC',
+                  style: TextStyle(
+                    fontFamily: 'Google Sans',
+                    fontSize: 9,
+                    color: SGTColors.danger,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.8,
+                  ),
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   '${alert.lat.toStringAsFixed(5)}, ${alert.lon.toStringAsFixed(5)}',
                   style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: SGTColors.danger),
+                    fontFamily: 'Google Sans',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: SGTColors.danger,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
-            '±${alert.accuracyM.toStringAsFixed(0)} m accuracy  ·  ${alert.id}',
-            style: const TextStyle(fontSize: 10, color: Color(0xFF8C98A8)),
+            'ACCURACY: ${alert.accuracyM.toStringAsFixed(0)}M / ID: ${alert.id}',
+            style: const TextStyle(
+              fontFamily: 'Google Sans',
+              fontSize: 9,
+              color: SGTColors.textMuted,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           GestureDetector(
-            onTap: disabled ? null : () => _confirmAndDispatch(context),
+            onTap: disabled ? null : () => _dispatch(context),
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 9),
               decoration: BoxDecoration(
-                color: disabled
-                    ? SGTColors.surfaceRaised
-                    : SGTColors.blue.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(4),
+                color: disabled ? SGTColors.surface : SGTColors.surfaceRaised,
                 border: Border.all(
-                    color: disabled ? SGTColors.border : SGTColors.blue,
-                    width: 0.5),
+                  color: disabled ? SGTColors.border : SGTColors.textPrimary,
+                  width: 1,
+                ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.flight,
-                      size: 12,
-                      color: disabled ? SGTColors.textMuted : SGTColors.blue),
+                  Icon(
+                    Icons.flight,
+                    size: 13,
+                    color: disabled ? SGTColors.textMuted : SGTColors.textPrimary,
+                  ),
                   const SizedBox(width: 6),
                   Text(
-                    disabled ? 'DISPATCH — ${disabledReason ?? 'unavailable'}' : 'DISPATCH DRONE',
+                    disabled
+                        ? 'DISPATCH / ${disabledReason?.toUpperCase() ?? 'UNAVAILABLE'}'
+                        : 'DISPATCH INTERCEPT',
                     style: TextStyle(
-                        fontSize: 10,
-                        letterSpacing: 0.8,
-                        fontWeight: FontWeight.w500,
-                        color: disabled ? SGTColors.textMuted : SGTColors.blue),
+                      fontFamily: 'Google Sans',
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w500,
+                      color: disabled ? SGTColors.textMuted : SGTColors.textPrimary,
+                    ),
                   ),
                 ],
               ),
@@ -294,40 +328,20 @@ class _RemoteAlertCard extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmAndDispatch(BuildContext context) async {
-    // Mirrors gcs_web.py's own built-in UI, which requires this same
-    // confirm() before calling /api/dispatch — the coordinate is
-    // someone else's exact location, not a drill.
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: SGTColors.surfaceRaised,
-        title: const Text('Confirm dispatch'),
-        content: Text(
-          'Dispatch drone to ${alert.lat.toStringAsFixed(5)}, '
-          '${alert.lon.toStringAsFixed(5)}?',
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('DISPATCH',
-                  style: TextStyle(color: SGTColors.danger))),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
+  Future<void> _dispatch(BuildContext context) async {
+    // No confirmation: alerts auto-dispatch on arrival, so this manual
+    // path is the fallback used when auto-dispatch was skipped or
+    // rejected (closed gate, local mission, transient failure).
+    // Requiring a confirm here would make the fallback slower than the
+    // automatic path it backs up.
     final gcs = context.read<GcsClientProvider>();
     final err = await gcs.dispatch(lat: alert.lat, lon: alert.lon, id: alert.id);
 
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(err ?? 'Dispatching to panic alert...'),
-        backgroundColor: err != null ? SGTColors.danger : SGTColors.blue,
+        content: Text(err ?? 'Dispatching to target...'),
+        backgroundColor: err != null ? SGTColors.danger : SGTColors.surfaceRaised,
       ),
     );
   }

@@ -262,6 +262,85 @@ class GcsClientProvider extends ChangeNotifier {
     missionPhase = m['phase'] as String? ?? 'idle';
     missionDistance = (m['dist'] as num?)?.toDouble();
     missionAlertId = m['alert_id'] as String?;
+
+    _maybeAutoDispatch();
+  }
+
+  // ── automatic dispatch on incoming panic alert ─────────────────────────
+  //
+  // A panic alert carries a remote phone's real location, so the aircraft
+  // launches without an operator confirming. Guards, in order:
+  //
+  //  - autoDispatchEnabled: master switch, so this can be turned off for
+  //    bench work without editing code.
+  //  - _autoDispatchedIds: an alert stays in /api/alerts until cleared
+  //    server-side, so without this the 500ms poll would re-fire dispatch
+  //    on every tick for the same alert.
+  //  - missionActive: gcs_web.py is already flying a dispatch. Its own
+  //    /api/dispatch would reject a second one anyway; this avoids the
+  //    pointless request and the error spam.
+  //  - isGateOpen: the TX16S companion switch. Deliberately still
+  //    enforced — auto-launch removes the operator from the loop, so the
+  //    physical interlock is the only thing left guaranteeing someone
+  //    consented to companion control of this airframe.
+  //
+  // NOT guarded here: MissionProvider's local patrol. That lives in a
+  // different provider, and a gcs_web.py dispatch and a MissionProvider
+  // patrol command the same airframe over independent MAVLink paths with
+  // nothing on the FC arbitrating between them. A panic outranks a
+  // patrol, so the patrol is stood down instead of blocking — via
+  // onAutoDispatch, wired in main.dart.
+  bool autoDispatchEnabled = true;
+  final Set<String> _autoDispatchedIds = {};
+
+  /// Fired just before an automatic dispatch request goes out, with the
+  /// alert being responded to. Wire this to stand down any local mission
+  /// so two systems aren't commanding the vehicle at once.
+  void Function(PanicAlert alert)? onAutoDispatch;
+
+  /// Set when an automatic dispatch is skipped or rejected, so the UI can
+  /// show why the drone did not launch for an alert that is plainly
+  /// visible on screen.
+  String? autoDispatchError;
+
+  Future<void> _maybeAutoDispatch() async {
+    if (!autoDispatchEnabled) return;
+    if (missionActive) return;
+
+    PanicAlert? pending;
+    for (final a in alerts) {
+      if (a.id.isNotEmpty && !_autoDispatchedIds.contains(a.id)) {
+        pending = a;
+        break;
+      }
+    }
+    if (pending == null) return;
+
+    if (!isGateOpen) {
+      autoDispatchError =
+          'PANIC ALERT RECEIVED — AUTO-DISPATCH BLOCKED: '
+          '${gateReason ?? "safety gate closed"}';
+      return;
+    }
+
+    // Mark before awaiting: the poll timer keeps running during the
+    // request, so without this an in-flight dispatch would be issued
+    // again on the next tick.
+    _autoDispatchedIds.add(pending.id);
+    autoDispatchError = null;
+
+    onAutoDispatch?.call(pending);
+
+    final err =
+        await dispatch(lat: pending.lat, lon: pending.lon, id: pending.id);
+
+    if (err != null) {
+      // Allow a retry on the next poll — the failure may be transient
+      // (link drop mid-request) and the alert is still live.
+      _autoDispatchedIds.remove(pending.id);
+      autoDispatchError = 'AUTO-DISPATCH FAILED: $err';
+    }
+    notifyListeners();
   }
 
   // -------------------------------------------------------------------------

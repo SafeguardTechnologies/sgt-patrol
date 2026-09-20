@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
@@ -18,10 +19,11 @@ class RoutesScreen extends StatelessWidget {
       appBar: AppBar(
         titleSpacing: 20,
         title: const Text(
-          'ROUTES',
+          'PATROL ROUTES',
           style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+            fontFamily: 'Google Sans',
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
             letterSpacing: 1.5,
           ),
         ),
@@ -32,20 +34,22 @@ class RoutesScreen extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 6,
-                    height: 6,
+                    width: 5,
+                    height: 5,
                     decoration: const BoxDecoration(
-                      color: SGTColors.online,
+                      color: SGTColors.textPrimary,
                       shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: 7),
                   const Text(
-                    'ROUTES LOADED',
+                    'DATABASE SYNCED',
                     style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 1.0,
-                      color: SGTColors.textMuted,
+                      fontFamily: 'Google Sans',
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w500,
+                      color: SGTColors.textPrimary,
                     ),
                   ),
                 ],
@@ -57,8 +61,8 @@ class RoutesScreen extends StatelessWidget {
           ? _RoutesContent(routes: routeProvider.savedRoutes)
           : const Center(
               child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: SGTColors.blueMuted,
+                strokeWidth: 1.5,
+                color: SGTColors.textPrimary,
               ),
             ),
     );
@@ -79,7 +83,7 @@ class _RoutesContent extends StatelessWidget {
         return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             wide ? 42 : 20,
-            28,
+            24,
             wide ? 42 : 20,
             36,
           ),
@@ -90,8 +94,7 @@ class _RoutesContent extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const _RoutesHeader(),
-                  const SizedBox(height: 26),
-
+                  const SizedBox(height: 24),
                   if (routes.isEmpty)
                     const _EmptyRoutes()
                   else
@@ -120,38 +123,41 @@ class _RoutesHeader extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 38,
+              width: 32,
               height: 1,
-              color: SGTColors.blue,
+              color: SGTColors.textPrimary,
             ),
-            const SizedBox(width: 11),
+            const SizedBox(width: 10),
             const Text(
-              'PATROL ROUTES',
+              'MISSION PROFILES',
               style: TextStyle(
+                fontFamily: 'Google Sans',
                 fontSize: 9,
-                letterSpacing: 1.8,
-                fontWeight: FontWeight.w600,
-                color: SGTColors.blueMuted,
+                letterSpacing: 1.5,
+                fontWeight: FontWeight.w500,
+                color: SGTColors.textMuted,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         const Text(
-          'Saved patrol routes.',
+          'Saved Patrol Routes',
           style: TextStyle(
-            fontSize: 30,
-            height: 1.05,
-            fontWeight: FontWeight.w600,
+            fontFamily: 'Google Sans',
+            fontSize: 24,
+            height: 1.1,
+            fontWeight: FontWeight.w500,
+            letterSpacing: -0.5,
             color: SGTColors.textPrimary,
           ),
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 6),
         const Text(
-          'Manage routes saved by the operator and open the Mission Planner to use them.',
+          'Manage perimeter corridors and flight routes stored for ARGUS aircraft.',
           style: TextStyle(
-            fontSize: 12,
-            height: 1.5,
+            fontFamily: 'Google Sans',
+            fontSize: 11,
             color: SGTColors.textSecondary,
           ),
         ),
@@ -190,9 +196,9 @@ class _RouteGrid extends StatelessWidget {
       itemCount: routes.length,
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 540,
-        mainAxisExtent: 230,
-        crossAxisSpacing: 14,
-        mainAxisSpacing: 14,
+        mainAxisExtent: 220,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
       ),
       itemBuilder: (context, index) {
         return _RouteCard(route: routes[index]);
@@ -215,13 +221,12 @@ class _RouteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: SGTColors.surface,
-        borderRadius: BorderRadius.circular(7),
+        color: SGTColors.surfaceRaised,
         border: Border.all(
           color: SGTColors.border,
-          width: 0.6,
+          width: 1,
         ),
       ),
       child: Column(
@@ -232,24 +237,29 @@ class _RouteCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  route.name,
-                  maxLines: 2,
+                  route.name.toUpperCase(),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 16,
-                    height: 1.2,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Google Sans',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.6,
                     color: SGTColors.textPrimary,
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               PopupMenuButton<String>(
                 tooltip: 'Route options',
-                color: SGTColors.surfaceRaised,
+                color: SGTColors.surface,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.zero,
+                  side: BorderSide(color: SGTColors.border, width: 1),
+                ),
                 icon: const Icon(
                   Icons.more_horiz,
-                  size: 20,
+                  size: 18,
                   color: SGTColors.textMuted,
                 ),
                 onSelected: (value) async {
@@ -258,27 +268,36 @@ class _RouteCard extends StatelessWidget {
                       context: context,
                       builder: (ctx) => AlertDialog(
                         backgroundColor: SGTColors.surface,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.zero,
+                          side: BorderSide(color: SGTColors.border, width: 1),
+                        ),
                         title: const Text(
-                          'Delete route?',
-                          style: TextStyle(color: SGTColors.textPrimary),
+                          'DELETE PATROL ROUTE?',
+                          style: TextStyle(
+                            fontFamily: 'Google Sans',
+                            color: SGTColors.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 1.0,
+                          ),
                         ),
                         content: Text(
-                          'This will permanently remove "${route.name}" from saved routes.',
+                          'Permanently purge "${route.name}" from local database?',
                           style: const TextStyle(
+                            fontFamily: 'Google Sans',
                             color: SGTColors.textSecondary,
+                            fontSize: 11,
                           ),
                         ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(ctx, false),
-                            child: const Text('CANCEL'),
+                            child: const Text('CANCEL', style: TextStyle(fontFamily: 'Google Sans', color: SGTColors.textMuted, fontSize: 10)),
                           ),
                           TextButton(
                             onPressed: () => Navigator.pop(ctx, true),
-                            child: const Text(
-                              'DELETE',
-                              style: TextStyle(color: SGTColors.danger),
-                            ),
+                            child: const Text('PURGE', style: TextStyle(fontFamily: 'Google Sans', color: SGTColors.danger, fontSize: 10, fontWeight: FontWeight.w500)),
                           ),
                         ],
                       ),
@@ -290,7 +309,8 @@ class _RouteCard extends StatelessWidget {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Deleted "${route.name}"'),
+                            content: Text('Purged "${route.name}"'),
+                            backgroundColor: SGTColors.surface,
                           ),
                         );
                       }
@@ -304,11 +324,20 @@ class _RouteCard extends StatelessWidget {
                       children: [
                         Icon(
                           Icons.delete_outline,
-                          size: 16,
+                          size: 15,
                           color: SGTColors.danger,
                         ),
                         SizedBox(width: 8),
-                        Text('Delete route'),
+                        Text(
+                          'DELETE ROUTE',
+                          style: TextStyle(
+                            fontFamily: 'Google Sans',
+                            fontSize: 10,
+                            letterSpacing: 0.8,
+                            fontWeight: FontWeight.w500,
+                            color: SGTColors.danger,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -317,7 +346,7 @@ class _RouteCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 15),
+          const SizedBox(height: 12),
 
           Row(
             children: [
@@ -325,64 +354,59 @@ class _RouteCard extends StatelessWidget {
                 label: 'WAYPOINTS',
                 value: '${route.waypoints.length}',
               ),
-              const SizedBox(width: 26),
+              const SizedBox(width: 20),
               _RouteStat(
-                label: 'SPEED',
-                value: '${route.flightSpeedMs.toStringAsFixed(1)} m/s',
+                label: 'AIRSPEED',
+                value: '${route.flightSpeedMs.toStringAsFixed(1)} M/S',
               ),
-              const SizedBox(width: 26),
+              const SizedBox(width: 20),
               _RouteStat(
-                label: 'CREATED',
+                label: 'TIMESTAMP',
                 value: _dateLabel(route.createdAt),
               ),
             ],
           ),
 
-          const SizedBox(height: 15),
+          const SizedBox(height: 14),
 
           Expanded(
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: SGTColors.navyDeep,
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(
-                  color: SGTColors.border,
-                  width: 0.5,
-                ),
+                border: Border.all(color: SGTColors.border, width: 1),
               ),
               child: Row(
                 children: [
                   const Icon(
                     Icons.route_outlined,
-                    size: 16,
-                    color: SGTColors.blueMuted,
+                    size: 14,
+                    color: SGTColors.textMuted,
                   ),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       route.waypoints.isEmpty
-                          ? 'No waypoints'
-                          : '${route.waypoints.length} waypoint route',
+                          ? 'EMPTY CORRIDOR'
+                          : '${route.waypoints.length} WAYPOINTS STAGED',
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontFamily: 'Google Sans',
+                        fontSize: 9,
                         color: SGTColors.textSecondary,
                       ),
                     ),
                   ),
                   Text(
-                    route.waypoints.isEmpty ? '—' : 'READY',
+                    route.waypoints.isEmpty ? 'INCOMPLETE' : 'READY',
                     style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 1.0,
-                      fontWeight: FontWeight.w600,
+                      fontFamily: 'Google Sans',
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w500,
                       color: route.waypoints.isEmpty
                           ? SGTColors.textMuted
-                          : SGTColors.online,
+                          : SGTColors.textPrimary,
                     ),
                   ),
                 ],
@@ -390,42 +414,42 @@ class _RouteCard extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: route.waypoints.isEmpty
-                      ? null
-                      : () => context.go('/mission'),
-                  icon: const Icon(
-                    Icons.map_outlined,
-                    size: 15,
-                  ),
-                  label: const Text(
-                    'OPEN MISSION PLANNER',
-                    style: TextStyle(
-                      fontSize: 8,
-                      letterSpacing: 0.9,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: SGTColors.textSecondary,
-                    disabledForegroundColor: SGTColors.textMuted,
-                    side: const BorderSide(
-                      color: SGTColors.borderLight,
-                      width: 0.5,
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                  ),
+          GestureDetector(
+            onTap: route.waypoints.isEmpty ? null : () => context.go('/mission'),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              decoration: BoxDecoration(
+                color: route.waypoints.isEmpty ? SGTColors.surface : SGTColors.surfaceRaised,
+                border: Border.all(
+                  color: route.waypoints.isEmpty ? SGTColors.border : SGTColors.textPrimary,
+                  width: 1,
                 ),
               ),
-            ],
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.map_outlined,
+                    size: 13,
+                    color: route.waypoints.isEmpty ? SGTColors.textMuted : SGTColors.textPrimary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'LOAD INTO MISSION PLANNER',
+                    style: TextStyle(
+                      fontFamily: 'Google Sans',
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w500,
+                      color: route.waypoints.isEmpty ? SGTColors.textMuted : SGTColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -450,19 +474,21 @@ class _RouteStat extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            fontSize: 7,
-            letterSpacing: 1.1,
+            fontFamily: 'Google Sans',
+            fontSize: 8,
+            letterSpacing: 0.8,
+            fontWeight: FontWeight.w500,
             color: SGTColors.textMuted,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Text(
           value,
           style: const TextStyle(
+            fontFamily: 'Google Sans',
             fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: SGTColors.textSecondary,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w400,
+            color: SGTColors.textPrimary,
           ),
         ),
       ],
@@ -477,69 +503,64 @@ class _EmptyRoutes extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 30,
-        vertical: 58,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 48),
       decoration: BoxDecoration(
         color: SGTColors.surface,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(
-          color: SGTColors.border,
-          width: 0.6,
-        ),
+        border: Border.all(color: SGTColors.border, width: 1),
       ),
       child: Column(
         children: [
           const Icon(
             Icons.route_outlined,
-            size: 30,
+            size: 28,
             color: SGTColors.textMuted,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           const Text(
-            'NO SAVED ROUTES',
+            'NO SAVED PATROL CORRIDORS',
             style: TextStyle(
-              fontSize: 10,
-              letterSpacing: 1.5,
-              fontWeight: FontWeight.w600,
+              fontFamily: 'Google Sans',
+              fontSize: 11,
+              letterSpacing: 1.2,
+              fontWeight: FontWeight.w500,
               color: SGTColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           const Text(
-            'Create a patrol route in Mission Planner and save it for future operations.',
+            'Plot waypoints in Mission Planner and store them as repeatable patrol patterns.',
             textAlign: TextAlign.center,
             style: TextStyle(
+              fontFamily: 'Google Sans',
               fontSize: 11,
-              height: 1.5,
               color: SGTColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 22),
-          OutlinedButton.icon(
-            onPressed: () => context.go('/mission'),
-            icon: const Icon(Icons.map_outlined, size: 15),
-            label: const Text(
-              'OPEN MISSION PLANNER',
-              style: TextStyle(
-                fontSize: 8,
-                letterSpacing: 1.0,
-                fontWeight: FontWeight.w600,
+          const SizedBox(height: 20),
+          GestureDetector(
+            onTap: () => context.go('/mission'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: SGTColors.surfaceRaised,
+                border: Border.all(color: SGTColors.textPrimary, width: 1),
               ),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: SGTColors.textSecondary,
-              side: const BorderSide(
-                color: SGTColors.borderLight,
-                width: 0.5,
-              ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 11,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(5),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.map_outlined, size: 14, color: SGTColors.textPrimary),
+                  SizedBox(width: 8),
+                  Text(
+                    'OPEN MISSION PLANNER',
+                    style: TextStyle(
+                      fontFamily: 'Google Sans',
+                      fontSize: 9,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w500,
+                      color: SGTColors.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
